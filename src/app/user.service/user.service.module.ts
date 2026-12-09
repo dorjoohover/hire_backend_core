@@ -1,3 +1,4 @@
+import { workers } from 'src/base/core-role';
 import { ReportPipelineModule } from '../report/report-pipeline.module';
 import { MessageDraftDao } from './message-draft.dao';
 import { MessageScheduleDao } from './message-schedule.dao';
@@ -62,7 +63,7 @@ import { QuestionAnswerViewService } from '../question/question-answer-view.serv
     UserServiceService,
     MessageDraftDao,
     MessageScheduleDao,
-    MessageScheduleProcessor,
+    ...workers(MessageScheduleProcessor),
     ReportService,
     UserServiceDao,
     FileService,

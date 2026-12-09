@@ -13,10 +13,11 @@ import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
 import { ContactDao } from './contact.dao';
 import { Role } from 'src/auth/guards/role/role.enum';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { PQ } from 'src/base/decorator/use-pagination-query.decorator';
 import { Pagination } from 'src/base/decorator/pagination.decorator';
 import { PaginationDto } from 'src/base/decorator/pagination';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 @ApiTags('Feedback')
 @Controller('feedback')
@@ -39,11 +40,14 @@ export class FeedbackController {
   }
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('content.manage')
   @Get('contact')
   @PQ(['type'])
   getContact(@Pagination() pg: PaginationDto) {
     return this.contact.getAll(pg);
   }
+  @ADMINS()
+  @Perm('content.manage')
   @Get('all')
   @PQ(['assessment', 'type'])
   async findAll(@Pagination() pg: PaginationDto) {
@@ -56,6 +60,8 @@ export class FeedbackController {
     return this.feedbackService.findStatus(assessment);
   }
 
+  @ADMINS()
+  @Perm('content.manage')
   @Get('one/:id')
   findOne(@Param('id') id: string) {
     return this.feedbackService.findOne(+id);
@@ -69,6 +75,8 @@ export class FeedbackController {
   //   return this.feedbackService.update(+id, updateFeedbackDto);
   // }
 
+  @ADMINS()
+  @Perm('content.manage')
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.feedbackService.remove(+id);

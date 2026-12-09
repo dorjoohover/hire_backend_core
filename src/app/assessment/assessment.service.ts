@@ -7,7 +7,7 @@ import { CreateAssessmentLevelDto } from './dto/create.assessment.level.dto';
 import { QuestionAnswerCategoryDao } from '../question/dao/question.answer.category.dao';
 import { AssessmentCategoryService } from '../assessment.category/assessment.category.service';
 import { UserDao } from '../user/user.dao';
-import { Admins } from 'src/auth/guards/role/role.enum';
+import { Admins, Role } from 'src/auth/guards/role/role.enum';
 import { AssessmentEntity } from './entities/assessment.entity';
 import { UserServiceDao } from '../user.service/user.service.dao';
 import { Meta } from 'src/base/base.interface';
@@ -122,7 +122,10 @@ export class AssessmentService {
     }
     // Өмнө нь `role <= 40` → client (20), байгууллага (30) ч admin болж БҮХ байгууллагын тестийг хардаг байв.
     const isAdmin = Admins.includes(+user?.role);
-    const { data, count, total } = await this.dao.findAll(pg, isAdmin);
+    // №7: нийлүүлэгч зөвхөн өөрийн тестүүдийг (ноорог, архив ч) харна.
+    const supplier = +user?.role === Role.supplier;
+    if (supplier) (pg as any).createdUser = user.id;
+    const { data, count, total } = await this.dao.findAll(pg, isAdmin || supplier);
     // Байгууллагад оноогдсон тестүүд жагсаалтын эхэнд.
     const assessments = [...orgAss, ...data];
 
@@ -332,6 +335,22 @@ export class AssessmentService {
     const res = await this.dao.update(id, dto, user);
     this.cache.del(HOME_KEY);
     return res;
+  }
+
+  /** №7: хянуулах төлөв солих — зөвхөн `from` төлөвөөс (атомар; давхар дарахад нэг л удаа). */
+  public async setReview(id: number, from: string[], set: Record<string, unknown>) {
+    const ok = await this.dao.setReview(id, from, set);
+    if (!ok) throw new HttpException(`Тестийн төлөв ${from.join(' / ')} биш байна.`, HttpStatus.CONFLICT);
+    this.cache.del(HOME_KEY);
+    return { id, ...set };
+  }
+
+  /** №7: нийлүүлэгчийн тест бүрийн урилга, тест өгсөн хүн, төлөгдсөн орлого, ногдох хэсэг (₮). */
+  public async supplierStats(supplierId: number) {
+    const rows = await this.dao.supplierStats(supplierId);
+    const tests = rows.map((r) => ({ ...r, supplierAmount: Math.round((+r.revenue * (+r.supplierShare || 0)) / 100) }));
+    const sum = (k: string) => tests.reduce((a, t) => a + +t[k], 0);
+    return { tests, total: { invited: sum('invited'), completed: sum('completed'), revenue: sum('revenue'), supplierAmount: sum('supplierAmount') } };
   }
 
   public async remove(id: number) {

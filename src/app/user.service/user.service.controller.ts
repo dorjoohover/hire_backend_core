@@ -27,12 +27,14 @@ import {
   UpdateUserServiceDto,
 } from './dto/update-user.service.dto';
 import { ApiBearerAuth, ApiParam } from '@nestjs/swagger';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { Admins, Role } from 'src/auth/guards/role/role.enum';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
+import { RateLimit } from 'src/auth/guards/rate-limit/rate-limit.guard';
 import { PQ } from 'src/base/decorator/use-pagination-query.decorator';
 import { Pagination } from 'src/base/decorator/pagination.decorator';
 import { PaginationDto } from 'src/base/decorator/pagination';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 @Controller('userService')
 @ApiBearerAuth('access-token')
@@ -103,6 +105,7 @@ export class UserServiceController {
 
   // ── Admin "Мэйлийн загвар": урилга / сануулгын мэйл, SMS драфт ──
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Get('templates')
   listDrafts() {
     return this.userServiceService.listDrafts();
@@ -110,9 +113,28 @@ export class UserServiceController {
 
   /** Admin масс SMS (Skytel). dryRun: true = зөвхөн шалгана. */
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Post('sms')
   bulkSms(@Body() dto: BulkSmsDto) {
     return this.userServiceService.bulkSms(dto);
+  }
+
+  /**
+   * №5: шинэ тестийн мэдэгдэл. Body: { assessmentId, email, sms, roles: [20|30], subject?, text?, smsText?,
+   * sendAt?, dryRun? }. dryRun → { recipients, preview }; эс бөгөөс товлоно → { id, sendAt, recipients }.
+   */
+  @Roles(...Admins)
+  @Perm('messages.manage')
+  @Post('announce')
+  announce(@Body() dto: any, @Request() { user }) {
+    return this.userServiceService.announce(dto, { id: +user['id'], role: +user['role'] });
+  }
+
+  @Roles(...Admins)
+  @Perm('messages.manage')
+  @Get('announce')
+  announcements() {
+    return this.userServiceService.announcements();
   }
 
   // Байгууллага урилга / сануулга илгээхдээ загвар сонгож, харна (нэвтэрсэн бүх хэрэглэгч).
@@ -127,18 +149,21 @@ export class UserServiceController {
   }
 
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Post('templates/preview')
   previewDraft(@Body() dto: MessageDraftDto) {
     return this.userServiceService.previewDraft(dto);
   }
 
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Post('templates')
   createDraft(@Body() dto: MessageDraftDto) {
     return this.userServiceService.saveDraft(dto);
   }
 
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Patch('templates/:id')
   @ApiParam({ name: 'id' })
   updateDraft(@Param('id') id: string, @Body() dto: MessageDraftDto) {
@@ -146,6 +171,7 @@ export class UserServiceController {
   }
 
   @Roles(...Admins)
+  @Perm('messages.manage')
   @Delete('templates/:id')
   @ApiParam({ name: 'id' })
   deleteDraft(@Param('id') id: string) {
@@ -172,8 +198,10 @@ export class UserServiceController {
   @Get('ebarimt/:id')
   @ApiParam({ name: 'id' })
   getEbarimt(@Param('id') id: string, @Request() { user }) {
-    return this.userServiceService.getEbarimt(+id, user['email']);
+    return this.userServiceService.getEbarimt(+id, user);
   }
+  @ADMINS()
+  @Perm('payments.manage')
   @Delete('ebarimt/:id')
   @ApiParam({ name: 'id' })
   deleteEbarimt(@Param('id') id: string, @Request() { user }) {
@@ -216,11 +244,14 @@ export class UserServiceController {
   }
 
   @PQ(['email', 'endDate', 'startDate'])
+  @ADMINS()
+  @Perm('reports.view')
   @Get('all')
   findAll(@Pagination() pg: PaginationDto) {
     return this.userServiceService.findAll(pg);
   }
   @PQ(['sortBy', 'sortDir'])
+  @Perm('reports.view')
   @Get('user/:id/invited')
   @ApiParam({ name: 'id' })
   findInvitedById(
@@ -239,6 +270,7 @@ export class UserServiceController {
   }
 
   @PQ(['sortBy', 'sortDir'])
+  @Perm('reports.view')
   @Get('user/:id')
   @ApiParam({ name: 'id' })
   findById(
@@ -258,6 +290,8 @@ export class UserServiceController {
     );
   }
 
+  @ADMINS()
+  @Perm('reports.view')
   @Get('find/:id')
   findOne(@Param('id') id: string) {
     return this.userServiceService.findOne(+id);
@@ -287,6 +321,7 @@ export class UserServiceController {
    * Body: { showResult: boolean | null } — null = assessment-ийн default.
    */
   @Roles(Role.organization, Role.admin, Role.super_admin, Role.tester)
+  @Perm('users.manage')
   @Patch(':id/show-result')
   @ApiParam({ name: 'id' })
   setShowResult(
@@ -303,6 +338,7 @@ export class UserServiceController {
 
   /** Service-ийн дуусгаагүй бүх шалгуулагчийн хугацааг сунгана. Body: { endDate: ISO }. */
   @Roles(Role.organization, Role.admin, Role.super_admin, Role.tester)
+  @Perm('users.manage')
   @Patch(':id/extend')
   @ApiParam({ name: 'id' })
   extend(
@@ -316,11 +352,30 @@ export class UserServiceController {
     });
   }
 
+  /** №4: шалгалт (урилга) устгах — soft. Эхлээгүй бол эрх буцна. */
+  @Roles(Role.organization, Role.admin, Role.super_admin)
+  @Perm('users.manage')
+  @Delete('exam/:code')
+  @ApiParam({ name: 'code' })
+  removeExam(@Param('code') code: string, @Request() { user }) {
+    return this.userServiceService.removeExam(code, { id: +user['id'], role: +user['role'] });
+  }
+
+  /** №4: service-ийг шалгалтуудтай нь устгах — soft, мөнгө буцаахгүй. */
+  @Roles(Role.organization, Role.admin, Role.super_admin)
+  @Perm('users.manage')
+  @Delete(':id')
+  @ApiParam({ name: 'id' })
+  removeService(@Param('id') id: string, @Request() { user }) {
+    return this.userServiceService.removeService(+id, { id: +user['id'], role: +user['role'] });
+  }
+
   /**
    * №8: "Эрх нэмэх". Байгууллага (эзэмшигч) — wallet-аас атомар хасна; admin / super_admin — үнэгүй (гараар, аудиттай).
    * Body: { count: number }.
    */
   @Roles(Role.organization, Role.admin, Role.super_admin)
+  @Perm('payments.manage')
   @Post(':id/topup')
   @ApiParam({ name: 'id' })
   topUp(
@@ -353,6 +408,7 @@ export class UserServiceController {
    * Нэвтрэлт шаардахгүй (нийтэд нээлттэй).
    */
   @Public()
+  @RateLimit({ name: 'public-register', limit: 5, windowSec: 3600, key: (r) => r.body?.email || r.body?.phone })
   @Post(':id/public-register')
   @ApiParam({ name: 'id' })
   publicRegister(

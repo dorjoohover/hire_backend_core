@@ -8,6 +8,7 @@ import {
 import { CreateUserDto, PaymentUserDto } from './dto/create-user.dto';
 import { UserDao } from './user.dao';
 import * as bcrypt from 'bcryptjs';
+import { randomInt } from 'crypto';
 import { CLIENT, ORGANIZATION } from 'src/base/constants';
 import { PaginationDto } from 'src/base/decorator/pagination';
 import { EmailService } from '../email/email.service';
@@ -123,8 +124,7 @@ export class UserService {
 
   public async sendOtp(email: string) {
     this.otpFails.delete(email?.toLowerCase());
-    let generated = Math.floor(Math.random() * 1000000);
-    const code = generated.toString().padStart(6, '0');
+    const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
 
     await this.dao.updateByEmail({
       email,

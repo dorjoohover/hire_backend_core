@@ -6,6 +6,7 @@ import { EmailLogModule } from '../email_log/email_log.module';
 import { UserAnswerModule } from '../user.answer/user.answer.module';
 import { UserServiceModule } from '../user.service/user.service.module';
 import { ResendService } from './resend.service';
+import { workers } from 'src/base/core-role';
 
 @Module({
   imports: [
@@ -24,7 +25,7 @@ import { ResendService } from './resend.service';
     UserAnswerModule,
     forwardRef(() => UserServiceModule),
   ],
-  providers: [EmailService, EmailProcessor, ResendService],
+  providers: [EmailService, ...workers(EmailProcessor), ResendService],
   exports: [EmailService],
 })
 export class EmailModule {}

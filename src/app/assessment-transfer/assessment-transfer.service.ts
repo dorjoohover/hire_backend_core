@@ -8,6 +8,7 @@ import {
 import { DataSource, EntityManager, EntityTarget, In } from 'typeorm';
 import * as mime from 'mime-types';
 import { AssessmentEntity } from '../assessment/entities/assessment.entity';
+import { Role } from 'src/auth/guards/role/role.enum';
 import { LevelEntity } from '../assessment/entities/assessment.level.entity';
 import { AssessmentFormulaEntity } from '../assessment/entities/assessment.formule.entity';
 import { AssessmentCategoryEntity } from '../assessment.category/entities/assessment.category.entity';
@@ -207,6 +208,8 @@ export class AssessmentTransferService {
         category: category ? { id: category.id, name: category.name } : null,
         level: level ? { id: level.id, name: level.name } : null,
         formule: formule ? omit(FormulaEntity, formule) : null,
+        supplierEmail:
+          (await this.ds.query(`SELECT email FROM users WHERE id = $1 AND role = $2`, [src.createdUser, Role.supplier]))[0]?.email ?? null,
       },
       answerCategories: acList.map((r) => ({
         ref: r.id,
@@ -325,6 +328,13 @@ export class AssessmentTransferService {
     const b = input as AssessmentBundle;
     const mode = opts.mode ?? 'import';
     const warnings: string[] = [];
+    // №7: test → prod — нийлүүлэгчийн тестийг prod дээрх ижил и-мэйлтэй нийлүүлэгчид оноож, самбарт нь харагдуулна.
+    let owner = userId;
+    if (mode === 'import' && b.assessment.supplierEmail) {
+      const [s] = await this.ds.query(`SELECT id FROM users WHERE lower(email) = lower($1) AND role = $2`, [b.assessment.supplierEmail, Role.supplier]);
+      if (s) owner = +s.id;
+      else warnings.push(`Нийлүүлэгч ${b.assessment.supplierEmail} энэ орчинд бүртгэлгүй — тест таны нэр дээр үүслээ.`);
+    }
     const dropped = new Set<string>();
 
     // 1) Файлууд — transaction-аас ӨМНӨ (ижил түлхүүрээр; байгаа бол алгасна).
@@ -397,7 +407,7 @@ export class AssessmentTransferService {
         name,
         status: AssessmentStatus.ARCHIVE,
         formule: assessmentFormuleId,
-        createdUser: userId,
+        createdUser: owner,
         updatedUser: null,
         category: categoryId ? { id: categoryId } : null,
         level: levelId ? { id: levelId } : null,

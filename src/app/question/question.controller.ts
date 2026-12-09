@@ -25,7 +25,7 @@ import {
   ApiOperation,
   ApiParam,
 } from '@nestjs/swagger';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { Role } from 'src/auth/guards/role/role.enum';
 import { CreateQuestionCategoryDto } from './dto/create-question.category.dto';
 import { QuestionCategoryDao } from './dao/question.category.dao';
@@ -37,6 +37,8 @@ import {
 } from './dto/create-question.answer.dto';
 import { CreateQuestionAnswerCategoryDto } from './dto/create-question.answer.category.dto';
 import { AssessmentTransferService } from '../assessment-transfer/assessment-transfer.service';
+import { Perm } from 'src/auth/guards/role/permissions';
+import { SupplierScope } from 'src/auth/guards/role/supplier-scope';
 
 @Controller('question')
 @ApiBearerAuth('access-token')
@@ -47,10 +49,14 @@ export class QuestionController {
     private readonly assessmentTransfer: AssessmentTransferService,
   ) {}
 
+  @ADMINS()
+  @Perm('tests.edit')
   @Post()
   create(@Body() createQuestionDto: CreateQuestionDto) {
     return this.questionService.create(createQuestionDto);
   }
+  @Perm('tests.edit')
+  @SupplierScope('questionAll:body')
   @Patch('all')
   @ApiOperation({
     summary:
@@ -94,6 +100,8 @@ export class QuestionController {
     }
   }
 
+  @Perm('tests.edit')
+  @SupplierScope('answers:body')
   @Post('answer/:matrix')
   @ApiParam({ name: 'matrix' })
   @Roles(Role.super_admin, Role.tester, Role.admin)
@@ -113,6 +121,8 @@ export class QuestionController {
     }
   }
 
+  @Perm('tests.edit')
+  @SupplierScope('questionAll:body')
   @Post('all')
   @ApiOperation({
     summary:
@@ -162,6 +172,8 @@ export class QuestionController {
     summary:
       'question category uusgene (wrapper) butsaah utga ni payload der zowhon id',
   })
+  @Perm('tests.edit')
+  @SupplierScope('category:body')
   @Post('category')
   @Roles(Role.super_admin, Role.tester, Role.admin)
   async createCategory(
@@ -173,6 +185,8 @@ export class QuestionController {
       createdUser: user['id'],
     });
   }
+  @Perm('tests.edit')
+  @SupplierScope('category:body')
   @Patch('category')
   @Roles(Role.super_admin, Role.tester, Role.admin)
   async updateCategory(
@@ -182,17 +196,21 @@ export class QuestionController {
     return await this.quesitonCategoryDao.updateOne(dto, user['id']);
   }
 
-  @Public()
+  @ADMINS()
+  @Perm('tests.edit')
   @Get()
   findAll() {
     return this.questionService.findAll();
   }
 
+  @ADMINS()
+  @Perm('tests.edit')
   @Get('get/:id')
   findOne(@Param('id') id: string) {
     return this.questionService.findOne(+id);
   }
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Get('copy/:id')
   copy(@Param('id') id: string, @Req() { user }) {
     // Бүх агуулга (skip-дүрэм, Studio загвар, хувьсагч, AI дата ч мөн) нэг transaction-д
@@ -201,6 +219,9 @@ export class QuestionController {
   }
   // @Public()
   // @Roles(Role.admin)
+  @ADMINS()
+  @Perm('tests.edit')
+  @SupplierScope('assessment:param:read')
   @Get('assessment/:id')
   async findOneByAssessment(@Param('id') id: string, @Request() { user }) {
     const role = +user?.['role'];
@@ -211,11 +232,15 @@ export class QuestionController {
     return res;
   }
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('tests.edit')
+  @SupplierScope('question:param')
   @Delete('question/:id')
   deleteQuestion(@Param('id') id: string) {
     return this.questionService.deleteQuestion(+id);
   }
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('tests.edit')
+  @SupplierScope('category:param')
   @Delete('category/:id')
   @ApiOperation({
     summary: 'question category/block/ ustgana',
@@ -224,11 +249,14 @@ export class QuestionController {
     return this.questionService.deleteQuestionCategory(+id);
   }
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('tests.edit')
   @Delete('all')
   deleteMatrix() {
     return this.questionService.deleteAll();
   }
 
+  @Perm('tests.edit')
+  @SupplierScope('answerCategory:param')
   @Delete('answerCategory/:id')
   @ApiParam({ name: 'id' })
   @Roles(Role.super_admin, Role.tester, Role.admin)
@@ -236,11 +264,15 @@ export class QuestionController {
     return this.questionService.deleteAnswerCategory(+id);
   }
 
+  @ADMINS()
+  @Perm('tests.edit')
+  @SupplierScope('answerCategory:body')
   @Patch('answerCategory')
   setAnswerCategory(@Body() dto: CreateQuestionAnswerCategoryDto) {
     return this.questionService.updateAnswerCategory(dto);
   }
-  @Public()
+  @ADMINS()
+  @Perm('tests.edit')
   @Get('testing/:id')
   @ApiParam({ name: 'id' })
   testing(@Param('id') id: string) {

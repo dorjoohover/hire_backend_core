@@ -19,6 +19,9 @@ export class MessageScheduleDao {
       take: 50,
     });
 
+  /** №5: admin-ий мэдэгдлүүд (owner-оор биш — бүх admin харна). */
+  listKind = (kind: string) => this._db.find({ where: { kind }, order: { id: 'DESC' }, take: 30 });
+
   /** Зөвхөн хүлээгдэж буйг; admin бусдынхыг ч цуцална. */
   cancel = async (id: number, owner?: number) =>
     !!(

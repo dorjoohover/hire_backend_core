@@ -25,7 +25,7 @@ export class MessageScheduleEntity {
   @Column({ type: 'int', nullable: true })
   service: number;
 
-  /** invite | remind */
+  /** invite | remind | announce (№5, admin) */
   @Column({ length: 10 })
   kind: string;
 

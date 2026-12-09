@@ -2,6 +2,7 @@ import { UserServiceEntity } from 'src/app/user.service/entities/user.service.en
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   ManyToOne,
   OneToMany,
@@ -76,6 +77,10 @@ export class ExamEntity {
    */
   @Column({ nullable: true, type: 'int', array: true })
   completedCategories: number[];
+
+  /** №4: soft delete (байгууллага / admin устгасан). Код ажиллахаа больж, жагсаалтаас нуугдана. */
+  @DeleteDateColumn({ type: 'timestamptz', nullable: true })
+  deletedAt?: Date;
 
   @ManyToOne(() => UserServiceEntity, (service) => service.exams, {
     onDelete: 'CASCADE',

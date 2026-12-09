@@ -5,6 +5,7 @@ import { UserEntity } from 'src/app/user/entities/user.entity';
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   ManyToOne,
   OneToMany,
@@ -49,6 +50,10 @@ export class UserServiceEntity {
   assessment: AssessmentEntity;
   @CreateDateColumn({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt: Date;
+
+  /** №4: soft delete — шалгалтуудтай нь хамт. */
+  @DeleteDateColumn({ type: 'timestamptz', nullable: true })
+  deletedAt?: Date;
 
   @OneToMany(() => ExamEntity, (exam) => exam.service, {
     nullable: true,

@@ -28,6 +28,8 @@ import { UserModule } from '../user/user.module';
 import { ReportLogDao } from '../report/report.log.dao';
 import { QuestionAnswerViewService } from '../question/question-answer-view.service';
 import { ReportAccessModule } from '../report-access/report-access.module';
+import { ReportPdfService } from './report-pdf.service';
+
 @Module({
   imports: [
     ReportPipelineModule, // v1.3.0 (ReportService / OpsService-д хэрэгтэй)
@@ -66,7 +68,8 @@ import { ReportAccessModule } from '../report-access/report-access.module';
     QuestionAnswerViewService
     ,
     QuestionRuleDao,
+    ReportPdfService,
   ],
-  exports: [ExamService, ExamDao],
+  exports: [ExamService, ExamDao, ReportPdfService],
 })
 export class ExamModule {}

@@ -57,6 +57,9 @@ export class EmailLogEntity {
   visible: boolean;
   @Column({ nullable: true })
   attemps: number;
+  /** Resend-ийн email id — webhook (bounce, delivered…) энэ мөрийг олно. */
+  @Column({ length: 64, nullable: true })
+  providerId: string;
 
   @CreateDateColumn({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt: Date;

@@ -12,11 +12,12 @@ import { PaymentService } from './payment.service';
 import { AdminDto, ChargePaymentDto } from './dto/create-payment.dto';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
 import { ApiBearerAuth, ApiParam } from '@nestjs/swagger';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { Role } from 'src/auth/guards/role/role.enum';
 import { PQ } from 'src/base/decorator/use-pagination-query.decorator';
 import { Pagination } from 'src/base/decorator/pagination.decorator';
 import { PaginationDto } from 'src/base/decorator/pagination';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 @Controller('payment')
 @ApiBearerAuth('access-token')
@@ -48,12 +49,14 @@ export class PaymentController {
     'startDate',
     'endDate',
   ])
+  @Perm('payments.manage')
   @Get('all')
   findByAdmin(@Pagination() pg: PaginationDto) {
     return this.paymentService.findAdmin(pg);
   }
 
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('payments.manage')
   @Post('/charge')
   findOne(@Body() dto: ChargePaymentDto, @Request() { user }) {
     return this.paymentService.charge(
@@ -65,11 +68,15 @@ export class PaymentController {
     );
   }
 
+  @ADMINS()
+  @Perm('payments.manage')
   @Patch(':id')
   update(@Param('id') id: string, @Body() updatePaymentDto: UpdatePaymentDto) {
     return this.paymentService.update(+id, updatePaymentDto);
   }
 
+  @ADMINS()
+  @Perm('payments.manage')
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.paymentService.remove(+id);

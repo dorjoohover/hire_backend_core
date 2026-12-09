@@ -4,6 +4,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { safeEqual } from '../internal/internal-key.guard';
 
 // AI agent-аас дуудагдах endpoint-уудыг хамгаална (жиш: pdf-template/ai-export/:code).
 // Studio/web-ийн адил хэрэглэгчийн JWT биш — тогтмол API key (core/.env-ийн
@@ -32,7 +33,7 @@ export class AiAgentGuard implements CanActivate {
       ? authHeader.slice(7).trim()
       : rawKeyHeader;
 
-    if (!token || token !== expected) {
+    if (!token || !safeEqual(token, expected)) {
       throw new UnauthorizedException('Invalid AI agent key.');
     }
 

@@ -36,10 +36,15 @@ import { StudioIconDao } from './studio-icon.dao';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
 import { AiAgentGuard } from 'src/auth/guards/ai-agent/ai-agent.guard';
 import { TemplateTransferService } from './template-transfer.service';
+import { ADMINS } from 'src/auth/guards/role/role.decorator';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 // Studio (PDF builder) загваруудыг хадгалах/ачаалах endpoint-ууд.
 // Frontend: studio/app/api/templates/route.ts, studio/app/api/templates/[id]/route.ts
 @Controller('pdf-template')
+// Studio-д зөвхөн admin / tester / super_admin нэвтэрдэг. @Public / AiAgentGuard-тай route-ууд хэвээр.
+@ADMINS()
+@Perm('tests.edit')
 @ApiBearerAuth('access-token')
 export class PdfTemplateController {
   constructor(

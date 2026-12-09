@@ -14,6 +14,28 @@ export class UserDao {
   constructor(private dataSource: DataSource) {
     this._db = this.dataSource.getRepository(UserEntity);
   }
+  /**
+   * №5: шинэ тестийн мэдэгдлийн хүлээн авагчид — татгалзаагүй, сонгосон role-той. И-мэйл: баталгаажсан хаягтай
+   * (bounce-оос сэргийлнэ); SMS: 8 оронтой утастай. `countOnly` → зөвхөн тоо.
+   */
+  announceRecipients = async (roles: number[], countOnly = false) => {
+    const where = `role = ANY($1) AND NOT COALESCE("notifyOptOut", false)`;
+    const emailWhere = `${where} AND COALESCE("emailVerified", false) AND email !~* '^[0-9+()\\s-]+@hire\\.mn$'`;
+    const smsWhere = `${where} AND regexp_replace(COALESCE(phone, ''), '\\D', '', 'g') ~ '^(976)?[0-9]{8}$'`;
+    if (countOnly) {
+      const [r] = await this.dataSource.query(
+        `SELECT (SELECT count(*) FROM users WHERE ${emailWhere})::int AS email, (SELECT count(*) FROM users WHERE ${smsWhere})::int AS sms`,
+        [roles],
+      );
+      return r as { email: number; sms: number };
+    }
+    const cols = `id, email, phone, firstname, "organizationName"`;
+    return {
+      email: await this.dataSource.query(`SELECT ${cols} FROM users WHERE ${emailWhere} ORDER BY id`, [roles]),
+      sms: await this.dataSource.query(`SELECT ${cols} FROM users WHERE ${smsWhere} ORDER BY id`, [roles]),
+    };
+  };
+
   verify = async (data: string, isEmail: boolean, email: string) => {
     const body = !isEmail
       ? {
@@ -116,7 +138,7 @@ export class UserDao {
     let where: any = {};
 
     if (role == 35) {
-      where.role = In([Role.admin, Role.tester, Role.super_admin]);
+      where.role = In([Role.admin, Role.tester, Role.super_admin, Role.supplier]);
     } else if (role) {
       where.role = role;
     } else {

@@ -50,6 +50,13 @@ export class UserEntity {
   @CreateDateColumn({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   createdAt?: Date;
 
+  /** v1.5.0: admin / tester-ийн эрх (auth/guards/role/permissions.ts). null = бүх эрх. */
+  @Column({ type: 'jsonb', nullable: true })
+  permissions?: string[] | null;
+
+  /** №5: шинэ тестийн мэдэгдэл (email / SMS) авахгүй. */
+  @Column({ default: false })
+  notifyOptOut?: boolean;
   @Column({ default: 0 })
   wallet: number;
   @Column({ default: false })

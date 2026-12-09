@@ -111,6 +111,25 @@ export class AssessmentDao {
     });
     return data;
   };
+  /** №7: атомар төлөв шилжүүлэг. */
+  setReview = async (id: number, from: string[], set: Record<string, unknown>) =>
+    ((await this.db.createQueryBuilder().update(AssessmentEntity).set(set as any).where('id = :id', { id })
+      .andWhere('"reviewStatus" IN (:...from)', { from }).execute()).affected ?? 0) > 0;
+
+  /**
+   * №7: нийлүүлэгчийн самбар. Устгасан (soft) шалгалт / багцыг ч тооцно — тест өгсөн, мөнгө төлөгдсөн нь үнэн.
+   * Орлого = төлөгдсөн (status 20) багцын үнэ; preview тооцохгүй.
+   */
+  supplierStats = (userId: number): Promise<any[]> =>
+    this.dataSource.query(
+      `SELECT a.id, a.name, a.status, a."reviewStatus", a."reviewNote", COALESCE(a."supplierShare", 0)::int AS "supplierShare",
+              (SELECT count(*) FROM exam e WHERE e."assessmentId" = a.id AND NOT COALESCE(e."isPreview", false))::int AS invited,
+              (SELECT count(*) FROM exam e WHERE e."assessmentId" = a.id AND NOT COALESCE(e."isPreview", false) AND e."userEndDate" IS NOT NULL)::int AS completed,
+              (SELECT COALESCE(sum(s.price), 0) FROM "userService" s WHERE s."assessmentId" = a.id AND s.status = 20)::bigint AS revenue
+         FROM assessment a WHERE a."createdUser" = $1 ORDER BY a.id DESC`,
+      [userId],
+    );
+
   findAll = async (pg: PaginationDto, showAll = false) => {
     const whereCondition: any = {};
     if (pg.type) {

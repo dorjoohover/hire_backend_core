@@ -7,5 +7,7 @@ export interface EmailJobPayload {
   subject: string;
   html: string;
   attachments?: any[];
+  /** №5: жишээ нь List-Unsubscribe. */
+  headers?: Record<string, string>;
   meta?: Record<string, any>;
 }

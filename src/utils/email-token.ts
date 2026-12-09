@@ -69,3 +69,26 @@ export function verifyEmailToken(
     return null;
   }
 }
+
+/**
+ * №5: мэдэгдлээс татгалзах холбоосын token — хугацаагүй, `unsubscribe-v1` зориулалтын тусдаа түлхүүрээр
+ * (баталгаажуулах token энд, энэ нь тэнд хүчингүй). Формат: `<userId>.<HMAC>`.
+ */
+const unsubSig = (id: string) =>
+  createHmac(
+    'sha256',
+    createHmac('sha256', process.env.EMAIL_CONFIRM_SECRET || jwtConstants.secret).update('unsubscribe-v1').digest(),
+  )
+    .update(id)
+    .digest('base64url');
+
+export const signUnsubToken = (userId: number) => `${userId}.${unsubSig(String(userId))}`;
+
+export function verifyUnsubToken(token: unknown): number | null {
+  if (typeof token !== 'string' || token.length > 200) return null;
+  const [id, sig, extra] = token.split('.');
+  if (extra !== undefined || !/^\d{1,12}$/.test(id ?? '') || !sig) return null;
+  const a = Buffer.from(unsubSig(id));
+  const b = Buffer.from(sig);
+  return a.length === b.length && timingSafeEqual(a, b) ? +id : null;
+}

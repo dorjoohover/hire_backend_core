@@ -79,7 +79,8 @@ export class UserServiceDao {
   };
 
   findByInvoice = async (qpayInvoiceId: string) => {
-    return await this.db.findOne({ where: { qpayInvoiceId } });
+    // Устгагдсан service-ийн төлбөр хожуу ирсэн ч бүртгэгдэнэ (мөнгө алдагдахгүй).
+    return await this.db.findOne({ where: { qpayInvoiceId }, withDeleted: true });
   };
 
   setInvoiceId = async (id: number, qpayInvoiceId: string) => {
@@ -349,7 +350,7 @@ export class UserServiceDao {
 
       const placeholders = serviceIds.map((_, i) => `$${i + 1}`).join(',');
       const rows: any[] = await this.dataSource.query(
-        `SELECT * FROM exam WHERE "serviceId" IN (${placeholders}) ${examStatusWhere}`,
+        `SELECT * FROM exam WHERE "serviceId" IN (${placeholders}) AND "deletedAt" IS NULL ${examStatusWhere}`,
         serviceIds,
       );
 
@@ -373,13 +374,45 @@ export class UserServiceDao {
     };
   };
 
+  /** №4: service-ийг шалгалтуудтай нь нэг транзакцад soft delete. → устгасан шалгалтын тоо */
+  softDeleteWithExams = (id: number): Promise<number> =>
+    this.dataSource.transaction(async (m) => {
+      const [, n] = await m.query(
+        `UPDATE exam SET "deletedAt" = NOW() WHERE "serviceId" = $1 AND "deletedAt" IS NULL`,
+        [id],
+      );
+      await m.query(`UPDATE "userService" SET "deletedAt" = NOW() WHERE id = $1 AND "deletedAt" IS NULL`, [id]);
+      return n ?? 0;
+    });
+
+  /**
+   * №4: нэг шалгалт soft delete. Яг энэ мөчид ЭХЛЭЭГҮЙ байсан бол (RETURNING-ээр шалгана — уншсаны
+   * дараа эхэлсэн ч алдахгүй) суудлыг буцаана. Давхар дуудлагад нэг л удаа. → { deleted, seatReturned }
+   */
+  softDeleteExam = (examId: number, serviceId?: number) =>
+    this.dataSource.transaction(async (m) => {
+      const [rows] = await m.query(
+        `UPDATE exam SET "deletedAt" = NOW() WHERE id = $1 AND "deletedAt" IS NULL RETURNING "userStartDate"`,
+        [examId],
+      );
+      if (!rows?.length) return { deleted: false, seatReturned: false };
+      const seatReturned = !!serviceId && rows[0].userStartDate == null;
+      if (seatReturned) {
+        await m.query(
+          `UPDATE "userService" SET "usedUserCount" = GREATEST(0, "usedUserCount" - 1) WHERE id = $1`,
+          [serviceId],
+        );
+      }
+      return { deleted: true, seatReturned };
+    });
+
   /** Нийт шалгуулагчдын тоог тусад нь авах (applicants tab) */
   countApplicantsByUser = async (userId: number) => {
     const result = await this.dataSource.query(
       `SELECT COUNT(e.id)::int AS total
        FROM "userService" s
        JOIN exam e ON e."serviceId" = s.id
-       WHERE s."userId" = $1`,
+       WHERE s."userId" = $1 AND s."deletedAt" IS NULL AND e."deletedAt" IS NULL`,
       [userId],
     );
     return (result[0]?.total as number) ?? 0;

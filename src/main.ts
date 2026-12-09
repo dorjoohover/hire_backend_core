@@ -22,8 +22,23 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     logger: ['log', 'error', 'warn', 'debug', 'verbose'],
   });
-  app.enableCors({
-    origin: '*',
+  // CORS_ORIGINS (таслалаар, жиш: https://hire.mn,https://admin.hire.mn) тавибал зөвхөн тэдгээр;
+  // хоосон бол хуучин шиг '*' (chat widget зэрэг browser-оос шууд дуудагчдыг тодруулсны дараа тавина).
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: corsOrigins.length ? corsOrigins : '*' });
+  const http = app.getHttpAdapter().getInstance();
+  http.disable('x-powered-by');
+  // req.ip = жинхэнэ клиент (org-api IP allowlist). Traefik XFF-ийг өөрөө бичдэг → 1 hop;
+  // Cloudflare proxy ON + Traefik trustedIPs бол 2. ops/shared/app-env-v1.5.0.md
+  http.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
+  http.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    next();
   });
   app.setGlobalPrefix('/api/v1');
   const errorLogService = app.get(ErrorLogService);
@@ -31,7 +46,15 @@ async function bootstrap() {
 
   // app.useGlobalGuards(new JwtAuthGuard());
 
-  app.use(json({ limit: '100mb' }));
+  app.use(
+    json({
+      limit: '100mb',
+      // Webhook-ийн гарын үсэг түүхий body дээр шалгагдана (email.controller.ts).
+      verify: (req: any, _res, buf) => {
+        if (req.url?.includes('/webhook/')) req.rawBody = buf;
+      },
+    }),
+  );
   app.use(urlencoded({ extended: true, limit: '100mb' }));
   app.useGlobalPipes(
     new ValidationPipe({

@@ -464,4 +464,58 @@ LEFT JOIN "questionAnswerCategory" mcat ON mcat.id = m."categoryId"`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_purpose ON media_object (purpose, kind)`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_exam ON media_object ("examCode") WHERE "examCode" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_pending ON media_object ("createdAt") WHERE status = 'pending'`,
+
+  // ── v1.5.0 email: Resend webhook (bounce / complaint / delivered) ────────────────
+  `ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS "providerId" VARCHAR(64)`,
+  `CREATE INDEX IF NOT EXISTS idx_email_logs_provider ON email_logs ("providerId") WHERE "providerId" IS NOT NULL`,
+  `ALTER TYPE email_logs_status_enum ADD VALUE IF NOT EXISTS '50'`,
+  `ALTER TYPE email_logs_status_enum ADD VALUE IF NOT EXISTS '60'`,
+  `ALTER TYPE email_logs_status_enum ADD VALUE IF NOT EXISTS '70'`,
+
+  // ── v1.5.0 admin эрх + audit log ─────────────────────────────────────────────────
+  // null = бүх эрх (хуучин зан төлөв) — auth/guards/role/permissions.ts
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB`,
+  // №4: soft delete — TypeORM @DeleteDateColumn find/QueryBuilder-т автоматаар шүүнэ; raw SQL-д гараар.
+  `ALTER TABLE exam ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
+  // №5: шинэ тестийн мэдэгдлээс татгалзсан хэрэглэгч; email_logs.type-д ANNOUNCE (60).
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS "notifyOptOut" BOOLEAN NOT NULL DEFAULT false`,
+  // №7: тест нийлүүлэгчийн хянуулах урсгал (NULL = хуучин / admin-ий тест) ба орлогын хувь.
+  `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "reviewStatus" VARCHAR(10)`,
+  `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "reviewNote" TEXT`,
+  `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "supplierShare" SMALLINT`,
+  `ALTER TYPE email_logs_type_enum ADD VALUE IF NOT EXISTS '60'`,
+  `ALTER TABLE "userService" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS audit_log (
+     id BIGSERIAL PRIMARY KEY,
+     "userId" INTEGER,
+     email VARCHAR(255),
+     role INTEGER,
+     method VARCHAR(8) NOT NULL,
+     route VARCHAR(255) NOT NULL,
+     path VARCHAR(500) NOT NULL,
+     data JSONB,
+     status INTEGER,
+     error TEXT,
+     ms INTEGER,
+     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log ("createdAt" DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log ("userId", "createdAt" DESC)`,
+
+  // ── v1.5.0 байгууллагын API (org-api) ───────────────────────────────────────────
+  `CREATE TABLE IF NOT EXISTS org_api_keys (
+     id SERIAL PRIMARY KEY,
+     "orgId" INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     name VARCHAR(100),
+     prefix VARCHAR(16) NOT NULL UNIQUE,
+     "keyHash" CHAR(64) NOT NULL,
+     ips JSONB NOT NULL DEFAULT '[]',
+     "blockedScopes" JSONB NOT NULL DEFAULT '[]',
+     "blockedFields" JSONB NOT NULL DEFAULT '[]',
+     "createdBy" INTEGER,
+     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+     "lastUsedAt" TIMESTAMPTZ,
+     "revokedAt" TIMESTAMPTZ
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_org_api_keys_org ON org_api_keys ("orgId")`,
 ];

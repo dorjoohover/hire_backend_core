@@ -22,7 +22,7 @@ export class EmailService {
     @InjectQueue('email')
     private readonly emailQueue: Queue,
   ) {}
-  private async logAndQueue(payload: EmailJobPayload) {
+  private async logAndQueue(payload: EmailJobPayload, opts: { priority?: number } = {}) {
     // Утсаар орсон хэрэглэгчийн орлуулга хаяг (`${phone}@hire.mn`, exam.service) — шуудан биш, илгээхгүй.
     if (isPhoneEmail(payload.to)) return;
     let log = payload.logId;
@@ -45,16 +45,27 @@ export class EmailService {
       });
     }
     console.log(log);
-    await this.emailQueue.add(
-      'send-email',
-      {
-        ...payload,
-        logId: log,
-      },
-      {
-        delay: 10000,
-      },
-    );
+    try {
+      await this.emailQueue.add(
+        'send-email',
+        {
+          ...payload,
+          logId: log,
+        },
+        {
+          delay: 10000,
+          ...opts,
+        },
+      );
+    } catch (e: any) {
+      // Redis унасан г.м. — лог PENDING-д мөнхөд гацахгүй, admin-д харагдаж "Дахин илгээх" боломжтой.
+      await this.maillog.updateStatus({
+        id: log,
+        status: EmailLogStatus.FAILED,
+        error: `queue: ${e?.message ?? e}`.slice(0, 1000),
+      });
+      throw e;
+    }
   }
   public async resend(id: number, type: EmailLogType) {
     const log = await this.maillog.findOne(id);
@@ -140,6 +151,26 @@ export class EmailService {
       },
     });
   }
+  /**
+   * №5: шинэ тестийн мэдэгдэл. priority — BullMQ-д priority-гүй (урилга, тайлан) job эхэлж явна;
+   * worker секундэд 1 и-мэйл тул олон мянган мэдэгдэл бусад и-мэйлийг хойшлуулахгүй.
+   */
+  async sendAnnouncement(input: { to: string; subject: string; html: string; unsubscribeUrl: string }) {
+    await this.logAndQueue(
+      {
+        type: EmailLogType.ANNOUNCE,
+        to: input.to,
+        subject: input.subject,
+        html: input.html,
+        headers: {
+          'List-Unsubscribe': `<${input.unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      },
+      { priority: 100 },
+    );
+  }
+
   async sendVerification(input: { email }) {
     // Гарын үсэгтэй, 24 цагийн token-той холбоос — web-ийн `/auth/confirm` хуудас руу.
     const token = signEmailToken(input.email);

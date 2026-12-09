@@ -48,4 +48,21 @@ const customOptions: SwaggerCustomOptions = {
 export const setupSwagger = (app: INestApplication) => {
   const document = SwaggerModule.createDocument(app, config, options);
   SwaggerModule.setup('/docs', app, document, customOptions);
+
+  // v1.5.0 №13: байгууллагуудад өгөх тусдаа баримт — зөвхөн /org-api/* замууд.
+  const orgDoc = SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('Hire — Байгууллагын API')
+      .setDescription(
+        'X-Api-Key толгойгоор (Hire-аас олгосон түлхүүр), бүртгэлтэй IP-ээс л дуудна. ' +
+          'Хариу: { succeed, payload }. Минутад ORG_API_RATE_PER_MIN (анхдагч 120) хүсэлт. Дэлгэрэнгүй: docs/org-api.md',
+      )
+      .setVersion('1.0')
+      .addApiKey({ type: 'apiKey', name: 'X-Api-Key', in: 'header' }, 'org-api-key')
+      .build(),
+    options,
+  );
+  orgDoc.paths = Object.fromEntries(Object.entries(orgDoc.paths).filter(([p]) => p.includes('/org-api/')));
+  SwaggerModule.setup('/docs/org-api', app, orgDoc, { ...customOptions, customSiteTitle: 'Hire Org API' });
 };

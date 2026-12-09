@@ -12,9 +12,11 @@ import { ApiBearerAuth, ApiParam } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsOptional, Min } from 'class-validator';
 import { Roles } from 'src/auth/guards/role/role.decorator';
 import { Role } from 'src/auth/guards/role/role.enum';
+import { SupplierScope } from 'src/auth/guards/role/supplier-scope';
 import { QuestionRuleDao } from './dao/question.rule.dao';
 import { QuestionRuleService } from './question.rule.service';
 import { QuestionRuleAction } from './entities/question.rule.entity';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 // Нөхцөлт алгасах (branching) дүрмийн CRUD. Admin талаас дүрэм үүсгэж,
 // засварлаж, устгана. Уншилт (exam үед) нь exam.service дотор хийгдэнэ.
@@ -100,6 +102,8 @@ export class QuestionRuleController {
   ) {}
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
+  @SupplierScope('rule:body')
   @Post()
   create(@Body() dto: CreateQuestionRuleDto) {
     return this.service.create(dto);
@@ -108,12 +112,15 @@ export class QuestionRuleController {
   // Өмнө нь @Public() байсан — дүрмийн жагсаалт нээлттэй байв. Шалгуулагчид
   // хэрэгтэй `rules`-ийг `GET exam/...` (getQuestions) өгдөг тул admin-д л хэрэгтэй.
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Get()
   findAll() {
     return this.dao.findAll();
   }
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
+  @SupplierScope('question:param:read')
   @Get('question/:id')
   @ApiParam({ name: 'id' })
   findByQuestion(@Param('id', ParseIntPipe) id: number) {
@@ -122,6 +129,8 @@ export class QuestionRuleController {
 
   // Засах / идэвхжүүлэх-унтраах (`{ active: false }`).
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
+  @SupplierScope('rule:body')
   @Patch(':id')
   @ApiParam({ name: 'id' })
   update(
@@ -132,6 +141,8 @@ export class QuestionRuleController {
   }
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
+  @SupplierScope('rule:param')
   @Delete(':id')
   @ApiParam({ name: 'id' })
   delete(@Param('id', ParseIntPipe) id: number) {

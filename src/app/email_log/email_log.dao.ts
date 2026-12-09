@@ -31,15 +31,38 @@ export class EmailLogDao {
     attemps,
     error,
     date,
+    providerId,
   }: {
     id: number;
     status: EmailLogStatus;
     attemps?: number;
-    error?: string;
+    error?: string | null;
     date?: Date;
+    providerId?: string;
   }) => {
-    const res = await this.db.findOne({ where: { id } });
-    await this.db.save({ ...res, status, attemps, error, lastAttemptAt: date });
+    // Зөвхөн ирсэн талбаруудыг (undefined биш) шинэчилнэ.
+    const patch: Partial<EmailLogEntity> = { status };
+    if (attemps !== undefined) patch.attemps = attemps;
+    if (error !== undefined) patch.error = error;
+    if (date !== undefined) patch.lastAttemptAt = date;
+    if (providerId !== undefined) patch.providerId = providerId;
+    await this.db.update(id, patch);
+  };
+
+  /** Webhook: providerId-аар олж, `keep` төлөвтэй бол дарж бичихгүй. Шинэчилсэн мөрийн тоо. */
+  updateByProvider = async (
+    providerId: string,
+    patch: { status: EmailLogStatus; error?: string },
+    keep: EmailLogStatus[],
+  ) => {
+    const qb = this.db
+      .createQueryBuilder()
+      .update(EmailLogEntity)
+      .set(patch)
+      .where('"providerId" = :providerId', { providerId });
+    if (keep.length) qb.andWhere('status NOT IN (:...keep)', { keep: keep.map(String) });
+    const res = await qb.execute();
+    return res.affected ?? 0;
   };
 
   public async findOne(id: number) {

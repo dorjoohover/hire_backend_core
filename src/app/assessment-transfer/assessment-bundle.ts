@@ -43,6 +43,8 @@ export interface AssessmentBundle {
     level: RefName | null;
     /** assessment.formule (нэг томьёо) — байвал шинээр үүсгэнэ */
     formule: Fields | null;
+    /** v1.5.0 №7: нийлүүлэгчийн тест бол түүний и-мэйл — prod-д ижил и-мэйлтэй нийлүүлэгчид холбоно. */
+    supplierEmail?: string | null;
   };
   answerCategories: { ref: number; parentRef: number | null; fields: Fields }[];
   questionCategories: { ref: number; fields: Fields }[];

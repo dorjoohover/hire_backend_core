@@ -7,6 +7,8 @@ export const SUPER_ADMIN = 10;
 export const ADMIN = 40;
 // zowhon test nemeh bolomjtoi
 export const TESTER = 50;
+/** v1.5.0 №7: тест нийлүүлэгч — зөвхөн өөрийн тест (admin апп, @SupplierScope). */
+export const SUPPLIER = 60;
 // ORGANIZATION
 export const CLIENT = 20;
 // ZOCHIN
@@ -25,6 +27,10 @@ export enum EmailLogStatus {
   PENDING = 20,
   FAILED = 30,
   RETRYING = 40,
+  // v1.5.0: Resend webhook-оос (email_log.service.ts applyProviderEvent)
+  BOUNCED = 50,
+  COMPLAINED = 60,
+  DELIVERED = 70,
 }
 
 export enum EmailLogType {
@@ -33,6 +39,8 @@ export enum EmailLogType {
   FORGET_PASSWORD = 30,
   INVITATION = 40,
   REPORT = 50,
+  /** №5: шинэ тестийн мэдэгдэл (admin) */
+  ANNOUNCE = 60,
 }
 
 export const QuestionCategoryType = {

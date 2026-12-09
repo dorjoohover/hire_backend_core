@@ -1,6 +1,7 @@
 import {
   Req,
   ForbiddenException,
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -16,7 +17,7 @@ import { CreateAssessmentDto } from './dto/create-assessment.dto';
 import { UpdateAssessmentDto } from './dto/update-assessment.dto';
 import { CreateAssessmentLevelDto } from './dto/create.assessment.level.dto';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { Role } from 'src/auth/guards/role/role.enum';
 import {
   ApiBearerAuth,
@@ -25,8 +26,11 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { PQ } from 'src/base/decorator/use-pagination-query.decorator';
+import { AssessmentStatus } from 'src/base/constants';
 import { Pagination } from 'src/base/decorator/pagination.decorator';
 import { PaginationDto } from 'src/base/decorator/pagination';
+import { Perm } from 'src/auth/guards/role/permissions';
+import { SupplierScope } from 'src/auth/guards/role/supplier-scope';
 
 @Controller('assessment')
 @ApiBearerAuth('access-token')
@@ -36,9 +40,13 @@ export class AssessmentController {
   @ApiOperation({
     summary: 'assessment uusgene',
   })
+  @Perm('tests.edit')
+  @SupplierScope('create')
   @Post()
   create(@Body() dto: CreateAssessmentDto, @Request() { user }) {
-    return this.assessmentService.create(dto, user['id']);
+    // №7: нийлүүлэгчийн тест ноорог, архив төлөвтэй үүснэ (нийтлэх, хувь тогтоох нь admin-ий хяналтаар).
+    const own = +user['role'] === Role.supplier ? { status: AssessmentStatus.ARCHIVE, reviewStatus: 'draft', reviewNote: null, supplierShare: null } : {};
+    return this.assessmentService.create({ ...dto, ...own } as any, user['id']);
   }
 
   @Public()
@@ -83,7 +91,10 @@ export class AssessmentController {
     @Query('createdUser') createdUser?: string,
     @Query('sortBy') sortBy: string = 'createdAt',
     @Query('sortDir') sortDir: string = 'DESC',
+    @Request() req?: any,
   ) {
+    // №7: нийлүүлэгчид зөвхөн өөрийн тестүүд (admin апп-ын жагсаалт).
+    if (+req?.user?.role === Role.supplier) createdUser = String(req.user.id);
     return this.assessmentService.findNew(
       +page,
       +limit,
@@ -112,13 +123,53 @@ export class AssessmentController {
     return this.assessmentService.findOne(+id);
   }
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('tests.edit')
+  @SupplierScope('assessment:param')
   @Patch(':id')
   update(
     @Param('id') id: string,
     @Body() dto: CreateAssessmentDto,
     @Request() { user },
   ) {
+    if (+user['role'] === Role.supplier) {
+      const { status, reviewStatus, reviewNote, supplierShare, createdUser, ...rest } = dto as any;
+      dto = rest;
+    }
     return this.assessmentService.update(+id, dto, user['id']);
+  }
+
+  /** №7: нийлүүлэгч тестээ хянуулахаар илгээнэ (ноорог / буцаагдсан → review). */
+  @Roles(Role.supplier)
+  @SupplierScope('assessment:param')
+  @Post(':id/submit')
+  submit(@Param('id') id: string) {
+    return this.assessmentService.setReview(+id, ['draft', 'rejected'], { reviewStatus: 'review' });
+  }
+
+  /** №7: admin хянана. Body: { approve: boolean, note?, supplierShare? (0–100) }. */
+  @ADMINS()
+  @Perm('tests.edit')
+  @Post(':id/review')
+  review(@Param('id') id: string, @Body() body: { approve?: boolean; note?: string; supplierShare?: number }) {
+    const share = body?.supplierShare;
+    if (share != null && !(Number.isInteger(share) && share >= 0 && share <= 100)) {
+      throw new BadRequestException('supplierShare: 0–100 бүхэл тоо.');
+    }
+    return this.assessmentService.setReview(+id, ['review'], {
+      reviewStatus: body?.approve ? 'approved' : 'rejected',
+      reviewNote: String(body?.note ?? '').slice(0, 2000) || null,
+      ...(share != null ? { supplierShare: share } : {}),
+    });
+  }
+
+  /** №7: нийлүүлэгчийн самбар — тест бүрийн урилга, тест өгсөн хүн, орлого, ногдох хэсэг. Admin: ?supplier=<id>. */
+  @Roles(Role.supplier, Role.super_admin, Role.admin, Role.tester)
+  @Perm('tests.edit')
+  @Get('supplier/stats')
+  supplierStats(@Query('supplier') supplier: string, @Request() { user }) {
+    const id = +user['role'] === Role.supplier ? +user['id'] : +supplier;
+    if (!id) throw new BadRequestException('supplier=<хэрэглэгчийн id>');
+    return this.assessmentService.supplierStats(id);
   }
   // Тест устгах — ЗӨВХӨН super admin. RolesGuard нь admin app-ийн admin / tester-ийг
   // @Roles-оос үл хамааран нэвтрүүлдэг тул энд шууд шалгана.
@@ -131,6 +182,8 @@ export class AssessmentController {
     return this.assessmentService.remove(+id);
   }
 
+  @ADMINS()
+  @Perm('tests.edit')
   @Delete()
   clear() {
     return this.assessmentService.clear();

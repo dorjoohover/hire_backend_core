@@ -35,14 +35,18 @@ export class InternalKeyGuard implements CanActivate {
       throw new UnauthorizedException('Invalid internal key.');
     }
 
-    // Урт өөр байсан ч timingSafeEqual алдаа өгөхгүйн тулд hash-лаад харьцуулна.
-    const a = createHash('sha256').update(provided).digest();
-    const b = createHash('sha256').update(expected).digest();
-    if (!timingSafeEqual(a, b)) {
+    if (!safeEqual(provided, expected)) {
       throw new UnauthorizedException('Invalid internal key.');
     }
     return true;
   }
+}
+
+/** Timing-safe харьцуулалт. Урт өөр байсан ч timingSafeEqual алдаа өгөхгүйн тулд hash-лана. */
+export function safeEqual(provided: string, expected: string): boolean {
+  const a = createHash('sha256').update(provided).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
 }
 
 /**

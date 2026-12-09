@@ -14,8 +14,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
-import { Roles } from 'src/auth/guards/role/role.decorator';
+import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
 import { Role } from 'src/auth/guards/role/role.enum';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 @ApiTags('Assessment Category')
 @Controller('assessmentCategory')
@@ -41,6 +42,7 @@ export class AssessmentCategoryController {
       },
     },
   })
+  @Perm('tests.edit')
   @Post()
   async create(
     @Body() createAssessmentCategoryDto: CreateAssessmentCategoryDto,
@@ -63,6 +65,8 @@ export class AssessmentCategoryController {
     return this.assessmentCategoryService.findOne(+id);
   }
 
+  @ADMINS()
+  @Perm('tests.edit')
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -75,6 +79,7 @@ export class AssessmentCategoryController {
   }
 
   @Roles(Role.super_admin, Role.tester, Role.admin)
+  @Perm('tests.edit')
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.assessmentCategoryService.remove(+id);

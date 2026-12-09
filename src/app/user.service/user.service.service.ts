@@ -55,7 +55,9 @@ import {
   smsError,
   toSmsText,
   VAR_RE,
+  escapeHtml,
 } from './message-template';
+import { signUnsubToken } from 'src/utils/email-token';
 import { MessageDraftDao } from './message-draft.dao';
 import { MessageScheduleDao } from './message-schedule.dao';
 import { MessageDraftEntity } from './entities/message-draft.entity';
@@ -182,8 +184,15 @@ export class UserServiceService extends BaseService {
       invoice,
     };
   }
-  public async getEbarimt(id: number, email: string) {
-    return await this.barimt.getBarimt(id, email);
+  // Өмнө нь нэвтэрсэн дурын хэрэглэгч бусдын и-баримтыг serviceId-аар нь татаж чаддаг байв.
+  public async getEbarimt(id: number, user: { id: number; role: number; email: string }) {
+    if (!Admins.includes(+user.role)) {
+      const service = await this.dao.findForPayment(id);
+      if (!service || +service.user?.id !== +user.id) {
+        throw new HttpException('И-баримт олдсонгүй.', HttpStatus.NOT_FOUND);
+      }
+    }
+    return await this.barimt.getBarimt(id, user.email);
   }
   public async deleteEbarimt(id: number) {
     return await this.barimt.deleteReceipt(id);
@@ -335,7 +344,7 @@ export class UserServiceService extends BaseService {
     );
     if (result === 'settled') {
       try {
-        await this.getEbarimt(service.id, service.user.email);
+        await this.barimt.getBarimt(service.id, service.user.email);
       } catch (e) {
         console.error('[userService] e-barimt илгээхэд алдаа:', e?.message);
       }
@@ -362,7 +371,7 @@ export class UserServiceService extends BaseService {
       throw new HttpException('Нэхэмжлэх олдсонгүй.', HttpStatus.NOT_FOUND);
     }
     if (code == 'NONE') {
-      return await this.getEbarimt(id, email);
+      return await this.barimt.getBarimt(id, email); // эзэмшлийг дээр шалгасан
     }
     const result = await this.confirmPending(service, code);
     return result !== 'unpaid';
@@ -1114,7 +1123,9 @@ export class UserServiceService extends BaseService {
         const result =
           s.kind === 'invite'
             ? await this.runScheduledInvite(s, owner)
-            : await this.remind(s.payload, owner);
+            : s.kind === 'announce'
+              ? await this.runAnnounce(s.payload)
+              : await this.remind(s.payload, owner);
         await this.schedules.finish(s.id, 'done', result);
       } catch (e: any) {
         await this.schedules.finish(s.id, 'failed', {
@@ -1122,6 +1133,111 @@ export class UserServiceService extends BaseService {
         });
       }
     }
+  }
+
+  /**
+   * №5: шинэ тестийн мэдэгдэл (admin). dryRun → хүлээн авагчийн тоо + жишээ; эс бөгөөс message_schedule-д
+   * 'announce' мөр (sendAt, default одоо) — минут тутмын processor илгээнэ (олон replica-д нэг л удаа).
+   */
+  public async announce(
+    dto: {
+      assessmentId?: number;
+      email?: boolean;
+      sms?: boolean;
+      roles?: number[];
+      subject?: string;
+      text?: string;
+      smsText?: string;
+      sendAt?: string;
+      dryRun?: boolean;
+    },
+    actor: { id: number; role: number },
+  ) {
+    const bad = (m: string) => new HttpException(m, HttpStatus.BAD_REQUEST);
+    const a = dto?.assessmentId ? await this.assessmentDao.findOne(+dto.assessmentId) : null;
+    if (!a) throw bad('Тест сонгоно уу.');
+    if (!dto.email && !dto.sms) throw bad('И-мэйл эсвэл SMS сонгоно уу.');
+    const roles = [...new Set((dto.roles ?? []).map(Number))];
+    if (!roles.length || roles.some((r) => r !== Role.client && r !== Role.organization)) {
+      throw bad('Хүлээн авагч: хувь хүн (20) ба/эсвэл байгууллага (30).');
+    }
+    const subject = String(dto.subject ?? '').trim() || `Шинэ тест: ${a.name}`;
+    const text = String(dto.text ?? '').trim();
+    if (subject.length > 150 || text.length > 2000) throw bad('Гарчиг 150, текст 2000 тэмдэгтээс ихгүй.');
+    const sendAt = dto.sendAt ? new Date(dto.sendAt) : new Date();
+    if (isNaN(sendAt.getTime())) throw bad('Илгээх огноо буруу.');
+    const link = `${(process.env.WEB || 'https://hire.mn').replace(/\/$/, '')}/test/${a.id}`;
+    const smsText = toSmsText(String(dto.smsText ?? '').trim() || `Hire.mn: Shine test "${a.name}". ${link}`);
+    if (dto.sms && smsText.length > SMS_MAX) throw bad(`SMS ${smsText.length} тэмдэгт (${SMS_MAX}-аас их).`);
+    const payload = { assessmentId: a.id, name: a.name, link, email: !!dto.email, sms: !!dto.sms, roles, subject, text, smsText };
+
+    const counts = await this.userDao.announceRecipients(roles, true);
+    const recipients = { email: payload.email ? counts.email : 0, sms: payload.sms ? counts.sms : 0 };
+    if (dto.dryRun) {
+      return { recipients, preview: { subject, html: this.announceHtml(payload, 0).html, sms: payload.sms ? smsText : null } };
+    }
+    const row = await this.schedules!.add({
+      owner: +actor.id,
+      role: +actor.role,
+      service: null,
+      kind: 'announce',
+      payload,
+      sendAt: sendAt.getTime() < Date.now() ? new Date() : sendAt,
+    });
+    return { id: row.id, sendAt: row.sendAt, recipients };
+  }
+
+  /** №5: admin-ий сүүлийн мэдэгдлүүд (төлөв, үр дүн). */
+  public announcements() {
+    return this.schedules!.listKind('announce');
+  }
+
+  private announceHtml(p: { name: string; link: string; text: string }, userId: number) {
+    const unsub = `${(process.env.API_PUBLIC_URL || 'https://api.hire.mn/api/v1').replace(/\/$/, '')}/user/unsubscribe?t=${encodeURIComponent(signUnsubToken(userId))}`;
+    const body = p.text
+      ? escapeHtml(p.text).replace(/\n/g, '<br>')
+      : `Hire.mn дээр <b>${escapeHtml(p.name)}</b> тест шинээр нэмэгдлээ.`;
+    return {
+      unsub,
+      html:
+        `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1e293b;line-height:1.5">` +
+        `<h2 style="font-size:20px">${escapeHtml(p.name)}</h2><p>${body}</p>` +
+        `<p><a href="${p.link}" style="display:inline-block;background:#f36421;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Тесттэй танилцах</a></p>` +
+        `<p style="font-size:12px;color:#64748b;margin-top:32px">Шинэ тестийн мэдэгдэл авахгүй бол <a href="${unsub}" style="color:#64748b">энд дарж татгалзана уу</a>.</p></div>`,
+    };
+  }
+
+  /** Илгээх мөчид хүлээн авагчдыг дахин уншина — товлосны дараа татгалзсан хүнд явахгүй. */
+  private async runAnnounce(p: any) {
+    const list = await this.userDao.announceRecipients(p.roles);
+    const failures: { to: string; error: string }[] = [];
+    let email = 0;
+    let sms = 0;
+    if (p.email) {
+      for (const u of list.email) {
+        const { html, unsub } = this.announceHtml(p, +u.id);
+        await this.mailer
+          .sendAnnouncement({ to: u.email, subject: p.subject, html, unsubscribeUrl: unsub })
+          .then(() => email++, (e) => failures.push({ to: u.email, error: String(e?.message ?? e).slice(0, 200) }));
+      }
+    }
+    if (p.sms) {
+      // Skytel-ийг 5-аар зэрэг (нэг нэгээр бол мянган SMS ~10+ минут бусад товлолтыг хүлээлгэнэ).
+      for (let i = 0; i < list.sms.length; i += 5) {
+        await Promise.all(
+          list.sms.slice(i, i + 5).map(async (u: any) => {
+            const phone = normalizePhone(u.phone);
+            const err = smsError(phone, p.smsText);
+            if (err) return failures.push({ to: phone, error: err });
+            await sendSkytelSms(phone, p.smsText).then(
+              () => sms++,
+              (e) => failures.push({ to: phone, error: String(e?.message ?? e).slice(0, 200) }),
+            );
+          }),
+        );
+      }
+    }
+    return { email, sms, failed: failures.length, failures: failures.slice(0, 50) };
   }
 
   /** Суудлыг одоо захиалж код үүсгээд ердийн урилгаар илгээнэ; хүсвэл нөхцөлт сануулгыг товлоно. */
@@ -1287,6 +1403,29 @@ export class UserServiceService extends BaseService {
         service.assessment,
       ),
     };
+  }
+
+  /**
+   * №4: service-ийг шалгалтуудтай нь soft delete. Байгууллага зөвхөн өөрийнхийг. Мөнгө (wallet / QPay)
+   * буцаахгүй — UI анхааруулна. Үр дүн, R2 дээрх PDF үлдэнэ (сэргээх боломжтой), код ажиллахаа больно.
+   */
+  public async removeService(serviceId: number, actor: { id: number; role: number }) {
+    const service = await this.dao.findForPayment(serviceId);
+    if (!service) throw new HttpException('Үйлчилгээ олдсонгүй.', HttpStatus.NOT_FOUND);
+    if (+actor.role === Role.organization && service.user?.id !== +actor.id) {
+      throw new HttpException('Энэ үйлчилгээг устгах эрхгүй байна.', HttpStatus.FORBIDDEN);
+    }
+    return { deleted: true, exams: await this.dao.softDeleteWithExams(serviceId) };
+  }
+
+  /** №4: нэг шалгалт (урилга) устгах. Эхлээгүй бол эрх буцна; эхэлсэн / дууссан бол үр дүн нь DB-д үлдэнэ. */
+  public async removeExam(code: string, actor: { id: number; role: number }) {
+    const exam = await this.examDao.findByCode(code);
+    if (!exam || exam.isPreview) throw new HttpException('Шалгалт олдсонгүй.', HttpStatus.NOT_FOUND);
+    if (+actor.role === Role.organization && exam.service?.user?.id !== +actor.id) {
+      throw new HttpException('Энэ шалгалтыг устгах эрхгүй байна.', HttpStatus.FORBIDDEN);
+    }
+    return this.dao.softDeleteExam(exam.id, exam.service?.id);
   }
 
   /** Service-ийн дуусгаагүй бүх шалгуулагчийн хугацааг нэг дор сунгана. Байгууллага зөвхөн өөрийн service-д. */

@@ -23,6 +23,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from './auth/guards/jwt/jwt-auth-guard';
+import { RateLimit } from './auth/guards/rate-limit/rate-limit.guard';
 import { BaseService } from './base/base.service';
 import { AuthService } from './auth/auth.service';
 import {
@@ -54,6 +55,7 @@ export class AppController extends BaseService {
     super();
   }
   @Public()
+  @RateLimit({ name: 'login', limit: 10, windowSec: 900, key: (r) => r.body?.email || r.body?.registerNumber })
   @Post('login')
   @ApiOperation({
     summary: 'basic login , google login, google authaar burguulne',
@@ -103,6 +105,7 @@ export class AppController extends BaseService {
     description: 'payload der ni access-token bolon useriin medeelel',
   })
   @ApiConflictResponse({ description: 'Бүртгэлтэй хэрэглэгч' })
+  @RateLimit({ name: 'register', limit: 5, windowSec: 3600, key: (r) => r.body?.email })
   @Post('register')
   async register(@Body() dto: CreateUserDto) {
     try {

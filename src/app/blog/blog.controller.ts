@@ -31,12 +31,14 @@ import { memoryStorage } from 'multer';
 import { PQ } from 'src/base/decorator/use-pagination-query.decorator';
 import { Pagination } from 'src/base/decorator/pagination.decorator';
 import { PaginationDto } from 'src/base/decorator/pagination';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 @Controller('blog')
 @ApiBearerAuth('access-token')
 export class BlogController {
   constructor(private readonly blogService: BlogService) {}
   @ADMINS()
+  @Perm('content.manage')
   @Post('create')
   async create(@Body() dto: CreateBlogDto, @Request() { user }) {
     return this.blogService.create(dto, user.id);
@@ -54,12 +56,14 @@ export class BlogController {
   }
 
   @ADMINS()
+  @Perm('content.manage')
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateBlogDto: CreateBlogDto) {
     return this.blogService.update(+id, updateBlogDto);
   }
 
   @ADMINS()
+  @Perm('content.manage')
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.blogService.remove(+id);

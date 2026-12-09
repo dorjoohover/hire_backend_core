@@ -3,6 +3,7 @@ import {
   CLIENT,
   ORGANIZATION,
   SUPER_ADMIN,
+  SUPPLIER,
   TESTER,
 } from 'src/base/constants';
 
@@ -17,5 +18,7 @@ export enum Role {
   admin = ADMIN,
   // 50
   tester = TESTER,
+  // 60 — v1.5.0 №7
+  supplier = SUPPLIER,
 }
 export const Admins = [Role.super_admin, Role.admin, Role.tester];

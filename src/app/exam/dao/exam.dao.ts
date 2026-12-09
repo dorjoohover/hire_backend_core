@@ -49,7 +49,7 @@ a AS (
   LEFT JOIN sa ON sa.qid = q.id
   LEFT JOIN sm ON sm.qid = q.id
   LEFT JOIN users u ON u.id = e."userId"
-  WHERE e."assessmentId" = $1 AND NOT COALESCE(e."isPreview", false)
+  WHERE e."assessmentId" = $1 AND NOT COALESCE(e."isPreview", false) AND e."deletedAt" IS NULL
 ),
 k AS (
   SELECT *, CASE WHEN split THEN qa_id END AS row_id, CASE WHEN split THEN qa_ord END AS row_ord,
@@ -725,7 +725,7 @@ export class ExamDao {
         `
     SELECT id, visible, "assessmentId" AS assessment, COALESCE("isPreview", false) AS "isPreview"
     FROM exam
-    WHERE code = $1
+    WHERE code = $1 AND "deletedAt" IS NULL
     LIMIT 1
     `,
         [String(code)],

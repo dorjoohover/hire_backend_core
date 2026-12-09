@@ -12,6 +12,7 @@ import {
 import { ApiBearerAuth, ApiParam, ApiQuery } from '@nestjs/swagger';
 import { ReportAccessService } from './report-access.service';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
+import { RateLimit } from 'src/auth/guards/rate-limit/rate-limit.guard';
 
 /**
  * Тайлангийн paywall (monetization) endpoint-ууд.
@@ -56,6 +57,7 @@ export class ReportAccessController {
   }
 
   @Public()
+  @RateLimit({ name: 'report-invoice', limit: 10, windowSec: 3600, key: (r) => r.params?.code })
   @Post(':code/invoice')
   @ApiParam({ name: 'code' })
   async invoice(@Param('code') code: string, @Request() { user }) {

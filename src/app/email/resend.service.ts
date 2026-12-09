@@ -16,6 +16,7 @@ export class ResendService {
       content: string;
       contentType?: string;
     }[];
+    headers?: Record<string, string>;
   }) {
     if (isSafeMode()) {
       // Линкүүдийг (урилга / баталгаажуулалт / тайлан) лог-д гаргана — local-д
@@ -37,8 +38,23 @@ export class ResendService {
       subject: input.subject,
       html: input.html,
       attachments: input.attachments,
+      headers: input.headers,
       replyTo: process.env.EMAIL_FROM!,
     });
     return res;
+  }
+
+  /** Resend (svix) webhook-ийн гарын үсгийг шалгаад event-ийг буцаана; буруу бол throw. */
+  verifyWebhook(rawBody: string, headers: Record<string, any>, secret: string) {
+    // verify нь API түлхүүр шаарддаггүй — SAFE_MODE-д ч ажиллана.
+    return (this.resend ?? new Resend('re_verify_only')).webhooks.verify({
+      payload: rawBody,
+      headers: {
+        id: headers['svix-id'],
+        timestamp: headers['svix-timestamp'],
+        signature: headers['svix-signature'],
+      },
+      webhookSecret: secret,
+    });
   }
 }

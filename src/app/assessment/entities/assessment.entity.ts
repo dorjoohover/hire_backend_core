@@ -116,6 +116,15 @@ export class AssessmentEntity {
   updatedAt: Date;
   @Column()
   createdUser: number;
+
+  /** v1.5.0 №7: нийлүүлэгчийн тест — draft | review | approved | rejected; NULL = admin-ий / хуучин тест. */
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  reviewStatus?: string | null;
+  @Column({ type: 'text', nullable: true })
+  reviewNote?: string | null;
+  /** Нийлүүлэгчид ногдох орлогын хувь (0–100). */
+  @Column({ type: 'smallint', nullable: true })
+  supplierShare?: number | null;
   @ManyToOne(() => UserEntity, (user) => user.assessments)
   owner: UserEntity;
   @Column({ nullable: true })

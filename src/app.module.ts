@@ -37,6 +37,8 @@ import { OpsModule } from './app/ops/ops.module';
 import { MediaModule } from './app/media/media.module';
 import { MonitorModule } from './app/monitor/monitor.module';
 import { AssessmentTransferModule } from './app/assessment-transfer/assessment-transfer.module';
+import { AuditLogModule } from './app/audit-log/audit-log.module';
+import { OrgApiModule } from './app/org-api/org-api.module';
 
 @Module({
   imports: [
@@ -80,6 +82,8 @@ import { AssessmentTransferModule } from './app/assessment-transfer/assessment-t
     MediaModule, // 2026-10-06: зураг / бичлэг R2 (зориулалт + төрөл)
     MonitorModule,
     AssessmentTransferModule,
+    AuditLogModule, // v1.5.0: admin үйлдлийн лог + /audit-log
+    OrgApiModule, // v1.5.0: байгууллагын API (X-Api-Key)
   ],
   controllers: [AppController],
   providers: [

@@ -11,6 +11,7 @@ import {
 import { ApiBearerAuth, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { ADMINS } from 'src/auth/guards/role/role.decorator';
 import { AssessmentTransferService } from './assessment-transfer.service';
+import { Perm } from 'src/auth/guards/role/permissions';
 
 // Тест (assessment)-ийг өөр орчин руу зөөх: test admin → "JSON татах" (export),
 // prod admin → "JSON-оос оруулах" (import). Шинэ тест "Архив" төлөвтэй үүснэ.
@@ -22,6 +23,7 @@ export class AssessmentTransferController {
 
   @ApiOperation({ summary: 'Тестийг бүх агуулга, зурагтай нь JSON bundle болгож татах' })
   @ApiParam({ name: 'id' })
+  @Perm('tests.edit')
   @Get(':id/export')
   export(
     @Param('id', ParseIntPipe) id: number,
@@ -31,6 +33,7 @@ export class AssessmentTransferController {
   }
 
   @ApiOperation({ summary: 'JSON bundle-ээс шинэ тест (Архив төлөвтэй) үүсгэх' })
+  @Perm('tests.edit')
   @Post('import')
   import(@Body() body: any, @Req() req: any) {
     return this.transfer.importBundle(body, req?.user?.id, { mode: 'import' });

@@ -44,6 +44,8 @@ import { PaginationDto } from 'src/base/decorator/pagination';
 import { ReportService } from '../report/report.service';
 import { REPORT_STATUS } from 'src/base/constants';
 import { ReportAccessService } from '../report-access/report-access.service';
+import { Perm } from 'src/auth/guards/role/permissions';
+import { ReportPdfService } from './report-pdf.service';
 
 @Controller('exam')
 @ApiBearerAuth('access-token')
@@ -55,6 +57,7 @@ export class ExamController {
     private readonly report: ReportService,
     private readonly file: FileService,
     private readonly reportAccess: ReportAccessService,
+    private readonly reportPdf: ReportPdfService,
   ) {
     if (!existsSync(this.cachePath)) {
       mkdirSync(this.cachePath, { recursive: true });
@@ -102,6 +105,7 @@ export class ExamController {
     }
   }
 
+  @Perm('reports.view')
   @Get('/pdf/:code')
   @ApiParam({ name: 'code' })
   async requestPdf(
@@ -109,80 +113,14 @@ export class ExamController {
     @Request() { user },
     @NestResponse() res: ExpressRes,
   ) {
-    const role = user?.['role'];
-    const filename = `report-${code}.pdf`;
-
-    // 💰 Monetization: "PDF татахад төлбөртэй" / "нэг удаа үнэгүй" дүрэм.
-    const access = await this.reportAccess.resolve(code, user);
-    if (!access.canDownload) {
-      console.log(
-        `💰 [paywall/pdf] code=${code} reason=${access.reason} ` +
-          `pdfPaid=${access.pdfPaid} free=${access.usedViews}/${access.freeViews} ` +
-          `role=${user?.['role'] ?? '-'}`,
-      );
-      throw new HttpException(
-        access.pdfPaid
-          ? 'Тайлангийн PDF татахын тулд төлбөр төлнө үү.'
-          : 'Үнэгүй харах эрх дууссан байна. Тайланг дахин харахын тулд төлбөр төлнө үү.',
-        HttpStatus.PAYMENT_REQUIRED,
-      );
-    }
-
-    const doc = await this.examService.getPdf(code, role);
-    await this.examService.getExamInfoByCode(code, user);
-
-    if (doc) {
-      const report = await this.report.getByCode(code);
-      let fileMissing = false;
-      if (
-        !report ||
-        report.status === REPORT_STATUS.SENT ||
-        report.status === REPORT_STATUS.COMPLETED
-      ) {
-        const { response, missing } = await this.file.getReport(filename);
-
-        if (!response) {
-          // Тайлангийн сервер түр хариу өгөөгүй (timeout, restart, ачаалал) бол 503 —
-          // web хэдэн секундийн дараа дахин оролдоно. Файл үнэхээр байхгүй бол доор
-          // ensureReport шинээр гаргана.
-          if (!missing) {
-            throw new HttpException(
-              'Тайлангийн сервер түр ачаалалтай байна.',
-              HttpStatus.SERVICE_UNAVAILABLE,
-            );
-          }
-          fileMissing = true;
-        } else {
-          res.setHeader(
-            'Content-Type',
-            String(response.headers['content-type'] || 'application/pdf'),
-          );
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
-
-          // 💰 Тайланг PDF-ээр нээх нь ч бас "нэг харалт" (registerView дотроо хамгаалалттай:
-          // paywall унтраалттай / төлсөн / эрх дууссан бол юу ч хийхгүй, 30 мин сеанс).
-          await this.reportAccess.registerView(code, access);
-
-          response.data.pipe(res);
-          return;
-        }
-      }
-
-      // Бэлэн биш / алга болсон: гаргах боломжтой бол заавал гаргана (FAILED, мөргүй,
-      // гацсан, файл нь алга — дараалал хамаагүй) → 202 "уншиж байна" (web 5с тутам дахин
-      // асууна). Гаргах боломжгүй (тест дуусаагүй, [permanent] алдаа, 24 цагт 3 автомат
-      // оролдлого дууссан) бол тодорхой алдаа. Өмнө нь FAILED → 500, мөргүй → 404 байсан.
-      const decision = await this.report.ensureReport(code, report, fileMissing);
-      if (decision.action === 'error') {
-        throw new HttpException(decision.message, decision.status);
-      }
-      throw new HttpException(decision.message, 202);
-    }
+    // v1.5.0: байгууллагын API (org-api) ч яг энэ логикийг ашиглана.
+    return this.reportPdf.stream(code, user, res);
   }
 
   // 0.3(b): урьд нь @Public() байсан — хэн ч дурын кодын үр дүнг устгаж дахин
   // бодуулах/PDF татах боломжтой байв. Одоо зөвхөн админ (Bearer token).
   @ADMINS()
+  @Perm('reports.view')
   @Get('/recalculate/:code')
   async recalculate(@Param('code') code: string) {
     // №14: DEPRECATED — POST /ops/report/:code/recalculate (аудит + давхар job хамгаалалттай).
@@ -195,6 +133,7 @@ export class ExamController {
   }
 
   @ADMINS()
+  @Perm('reports.view')
   @Get('/regenerate/:code')
   async regenerate(@Param('code') code: string, @Res() res: Response) {
     // №14: DEPRECATED — POST /ops/report/:code/regenerate.
@@ -320,12 +259,15 @@ export class ExamController {
     return this.examService.generateQr(code);
   }
 
+  @ADMINS()
+  @Perm('reports.view')
   @Get('service/:id')
   findByService(@Param('id') id: string) {
     return this.examService.findExamByService(+id);
   }
 
   @Roles(Role.organization, Role.admin, Role.super_admin, Role.tester)
+  @Perm('users.manage')
   @Patch('date/:code')
   updateDate(@Param('code') code: string, @Body() dto: UpdateDateDto, @Request() { user }) {
     // Байгууллага зөвхөн өөрийн шалгуулагчийг; admin / tester / super_admin бүгдийг.
@@ -335,12 +277,14 @@ export class ExamController {
   /** Assessment-ийн бүх хариулт CSV текстээр (raw data). */
   // shortcut: одоохондоо admin эрхтэй л; client-д гаргахдаа байгууллага зөвхөн өөрийн тестийг авах шалгалт нэмнэ.
   @Roles(Role.admin, Role.tester, Role.super_admin)
+  @Perm('reports.view')
   @Get('raw/:assessment')
   rawAnswers(@Param('assessment', ParseIntPipe) assessment: number) {
     return this.examService.rawAnswersCsv(assessment);
   }
 
   @Roles(Role.admin, Role.tester, Role.super_admin)
+  @Perm('reports.view')
   @Get('all/:limit/:page')
   @PQ(['assessment', 'email', 'startDate', 'endDate'])
   findByAdmin(@Pagination() pg: PaginationDto) {
@@ -348,6 +292,7 @@ export class ExamController {
   }
 
   @Roles(Role.admin, Role.tester, Role.super_admin)
+  @Perm('reports.view')
   @Get('allNew')
   @ApiQuery({ name: 'page', required: true, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: true, type: Number, example: 10 })
@@ -416,6 +361,7 @@ export class ExamController {
     return this.examService.findByUser(dto.id, user['email']);
   }
 
+  @ADMINS()
   @Patch(':id')
   update(@Param('id') id: string, @Body() updateExamDto: UpdateExamDto) {}
 
@@ -423,12 +369,14 @@ export class ExamController {
   // Шалгалтыг web-ийн жинхэнэ хуудсаар өгнө (url), дуусмагц Studio тайланг PDF-ээр
   // (хадгалахгүй) гаргаад устгана. Тоонд орохгүй, тайлан/и-мэйл үүсгэхгүй.
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Post('studio-preview')
   createStudioPreview(@Body() dto: { assessment: number }, @Request() { user }: { user: UserEntity }) {
     return this.examService.createStudioPreview(Number(dto?.assessment), user);
   }
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Get('studio-preview/:code')
   @ApiParam({ name: 'code' })
   studioPreviewStatus(@Param('code') code: string) {
@@ -437,6 +385,7 @@ export class ExamController {
 
   // Studio-ийн (хадгалаагүй байж болох) template-ээр тухайн туршилтын бодит хариултаар PDF.
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Post('studio-preview/:code/report')
   @ApiParam({ name: 'code' })
   async studioPreviewReport(
@@ -475,6 +424,7 @@ export class ExamController {
   }
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
+  @Perm('tests.edit')
   @Delete('studio-preview/:code')
   @ApiParam({ name: 'code' })
   deleteStudioPreview(@Param('code') code: string) {
