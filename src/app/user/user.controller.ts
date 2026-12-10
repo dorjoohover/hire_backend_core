@@ -156,7 +156,7 @@ export class UserController {
     const id = verifyUnsubToken(t);
     const page = (title: string, body: string) =>
       `<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-      `<title>${title}</title><body style="font-family:Arial,sans-serif;max-width:480px;margin:64px auto;padding:0 16px;color:#1e293b">` +
+      `<title>${title}</title><body style="font-family:'Montserrat',Arial,sans-serif;max-width:480px;margin:64px auto;padding:0 16px;color:#1e293b">` +
       `<h1 style="font-size:20px">${title}</h1>${body}</body></html>`;
     if (!id) return res.status(400).type('html').send(page('Холбоос буруу байна', '<p>Холбоос хүчингүй эсвэл дутуу байна.</p>'));
     if (req.method === 'POST') {
