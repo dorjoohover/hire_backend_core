@@ -109,8 +109,8 @@ const status = async (fn: () => any) => {
     await status(() => guard.canActivate(ctx('invite', { 'x-api-key': made.key }, '203.0.113.7').c)),
   ], [401, 401, 403, 403]);
 
-  await hit('warmup', 'x', 1, 1).catch(() => null); // Redis холболт эхлүүлнэ (offline queue унтраалттай)
-  await new Promise((r) => setTimeout(r, 500));
+  // Redis холболт бэлэн болтол хүлээнэ (offline queue унтраалттай — бэлэн биш үед hit шиднэ, guard fail-open болж K5 унана)
+  for (let t = 0; t < 100 && (await hit('warmup', 'x', 1, 1).then(() => false, () => true)); t++) await new Promise((r) => setTimeout(r, 100));
   const redis = new Redis({ host: process.env.REDIS_HOST, port: +process.env.REDIS_PORT });
   await redis.del(`rl:org-api:${made.id}`);
   await redis.quit();
