@@ -1200,7 +1200,7 @@ export class UserServiceService extends BaseService {
     return {
       unsub,
       html:
-        `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#1e293b;line-height:1.5">` +
+        `<div style="font-family:'Montserrat',Arial,sans-serif;max-width:560px;margin:auto;color:#1e293b;line-height:1.5">` +
         `<h2 style="font-size:20px">${escapeHtml(p.name)}</h2><p>${body}</p>` +
         `<p><a href="${p.link}" style="display:inline-block;background:#f36421;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Тесттэй танилцах</a></p>` +
         `<p style="font-size:12px;color:#64748b;margin-top:32px">Шинэ тестийн мэдэгдэл авахгүй бол <a href="${unsub}" style="color:#64748b">энд дарж татгалзана уу</a>.</p></div>`,
