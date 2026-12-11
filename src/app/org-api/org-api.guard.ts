@@ -18,7 +18,7 @@ import { safeEqual } from 'src/auth/guards/internal/internal-key.guard';
 import { hit } from 'src/auth/guards/rate-limit/rate-limit.guard';
 import { Role } from 'src/auth/guards/role/role.enum';
 import { OrgApiKeyEntity } from './org-api-key.entity';
-import { ApiScopeName, CLIENT_SCOPES, ipAllowed, ORG_API_SCOPES, parseKey, SCOPE_KEY, sha256, stripFields } from './org-api.access';
+import { ApiScopeName, CLIENT_GLOBAL_SCOPES, CLIENT_SCOPES, ipAllowed, ORG_API_SCOPES, parseKey, SCOPE_KEY, sha256, stripFields } from './org-api.access';
 
 const RATE_PER_MIN = () => Number(process.env.ORG_API_RATE_PER_MIN ?? 120);
 
@@ -88,7 +88,7 @@ export class OrgApiKeyGuard implements CanActivate {
     }
     if (!CLIENT_SCOPES.includes(scope as any)) throw new ForbiddenException(`Client түлхүүрт "${scope}" эрх байхгүй.`);
     req.orgApi = { client: true, blockedFields: [] };
-    if (scope === 'organizations.read') return true;
+    if (CLIENT_GLOBAL_SCOPES.includes(scope as string)) return true;
 
     const orgId = Number(req.headers['x-org-id']);
     if (!Number.isInteger(orgId) || orgId <= 0) throw new BadRequestException('X-Org-Id толгой шаардлагатай.');

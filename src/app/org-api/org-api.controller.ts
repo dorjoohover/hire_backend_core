@@ -103,6 +103,14 @@ export class OrgApiController {
     return this.service.organizations(q);
   }
 
+  /** Studio «📊 Client тайлан»-гийн тест бүрийн картын тохиргоо — зөвхөн Hire Client (X-Client-Key). */
+  @ApiScope('report-configs.read')
+  @ApiExcludeEndpoint()
+  @Get('report-configs')
+  reportConfigs() {
+    return this.service.reportConfigs();
+  }
+
   @ApiScope('results.read')
   @ApiOperation({ summary: 'Нэг шалгалтын үр дүн' })
   @Get('exams/:code/result')

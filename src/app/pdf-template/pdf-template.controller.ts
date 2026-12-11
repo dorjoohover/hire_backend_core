@@ -300,6 +300,18 @@ export class PdfTemplateController {
     return this.service.saveAiData(+assessmentId, dto.data);
   }
 
+  @Get('client-report/:assessmentId')
+  @ApiParam({ name: 'assessmentId' })
+  getClientReport(@Param('assessmentId') assessmentId: string) {
+    return this.service.getClientReport(+assessmentId);
+  }
+
+  @Put('client-report/:assessmentId')
+  @ApiParam({ name: 'assessmentId' })
+  saveClientReport(@Param('assessmentId') assessmentId: string, @Body() dto: { config: unknown }) {
+    return this.service.saveClientReport(+assessmentId, dto?.config);
+  }
+
   // ── Загварыг ДАНГААР нь орчин хооронд зөөх (test ↔ prod) ─────────────────────
   // test Studio → "JSON татах" → prod Studio → "JSON-оос оруулах" (тест сонгоно).
   // Асуултын ID-г гарын үсгээр (бүлэг + текст → текст → байрлал) хөрвүүлнэ,

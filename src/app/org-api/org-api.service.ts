@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { PaymentStatus } from 'src/base/constants';
 import { Role } from 'src/auth/guards/role/role.enum';
 import { UserServiceService } from '../user.service/user.service.service';
+import { listClientReports } from '../pdf-template/client-report';
 
 export type OrgCaller = { id: number; email: string; organizationName?: string };
 export type ExamStatus = 'notStarted' | 'started' | 'completed' | 'expired';
@@ -137,6 +138,10 @@ export class OrgApiService {
          FROM users u WHERE u.role = $1 ${filter} ORDER BY u.id DESC LIMIT 20`,
       args,
     );
+  }
+
+  reportConfigs() {
+    return listClientReports(this.ds);
   }
 
   async result(org: OrgCaller, code: string) {

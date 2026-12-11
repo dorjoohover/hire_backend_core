@@ -518,4 +518,11 @@ LEFT JOIN "questionAnswerCategory" mcat ON mcat.id = m."categoryId"`,
      "revokedAt" TIMESTAMPTZ
    )`,
   `CREATE INDEX IF NOT EXISTS idx_org_api_keys_org ON org_api_keys ("orgId")`,
+
+  // Hire Client-ийн тест бүрийн карт (Studio «📊 Client тайлан») — src/app/pdf-template/client-report.ts
+  `CREATE TABLE IF NOT EXISTS assessment_client_report (
+    "assessmentId" INTEGER PRIMARY KEY,
+    config JSONB NOT NULL,
+    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
 ];

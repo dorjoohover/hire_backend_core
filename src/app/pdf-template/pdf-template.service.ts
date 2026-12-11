@@ -9,6 +9,8 @@ import { AssessmentVariableDao } from './assessment-variable.dao';
 import { ExamDao } from '../exam/dao/exam.dao';
 import { AssessmentDao } from '../assessment/dao/assessment.dao';
 import { normalizeSkipVariableRules } from './skip-variable';
+import { DataSource } from 'typeorm';
+import { getClientReport, saveClientReport } from './client-report';
 
 // "AI Data" tab-ийн "Хувьсагчаас" талбарууд aiJsonData дотор {{custom.<key>}}
 // (эсвэл текст доторх {{custom.<key>}} орсон урт текст) хэлбэрээр хадгалагддаг —
@@ -131,7 +133,19 @@ export class PdfTemplateService {
     private examDao: ExamDao,
     private variableDao: AssessmentVariableDao,
     private assessmentDao: AssessmentDao,
+    private ds: DataSource,
   ) {}
+
+  // Studio «📊 Client тайлан» — Hire Client-ийн тест бүрийн карт (client-report.ts).
+  getClientReport(assessmentId: number) {
+    if (!assessmentId) return { config: null };
+    return getClientReport(this.ds, assessmentId);
+  }
+
+  saveClientReport(assessmentId: number, config: unknown) {
+    if (!assessmentId) throw new HttpException('assessmentId шаардлагатай.', HttpStatus.BAD_REQUEST);
+    return saveClientReport(this.ds, assessmentId, config);
+  }
 
   // Studio-ийн "Хэрэглэгчийн variable" — тухайн assessment дээр хэрэглэгчийн
   // өөрөө үүсгэсэн бүх нэрлэсэн map-ийг буцаана (жиш: characterDescription).

@@ -16,6 +16,7 @@ import { OrgApiService } from '../src/app/org-api/org-api.service';
 import { OrgApiController } from '../src/app/org-api/org-api.controller';
 import { IS_PUBLIC_KEY } from '../src/auth/guards/jwt/jwt-auth-guard';
 import { shouldAudit } from '../src/app/audit-log/audit.interceptor';
+import { cleanClientReport } from '../src/app/pdf-template/client-report';
 
 let failed = 0;
 const check = (name: string, actual: any, expected: any) => {
@@ -93,7 +94,7 @@ const status = async (fn: () => any) => {
   // ── Controller metadata ──
   const handlers = Object.getOwnPropertyNames(OrgApiController.prototype).filter((m) => m !== 'constructor');
   const scopes = handlers.map((h) => Reflect.getMetadata(SCOPE_KEY, (OrgApiController.prototype as any)[h]));
-  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES || CLIENT_SCOPES.includes(s)) && handlers.length === 7, true);
+  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES || CLIENT_SCOPES.includes(s)) && handlers.length === 8, true);
   check('S2 JWT алгасна (@Public) — оронд нь OrgApiKeyGuard', [
     Reflect.getMetadata(IS_PUBLIC_KEY, OrgApiController),
     (Reflect.getMetadata('__guards__', OrgApiController) ?? []).map((g: any) => g.name),
@@ -119,13 +120,21 @@ const status = async (fn: () => any) => {
     (await client('results.read', { 'x-client-key': 'short', 'x-org-id': '9' }, 'short'))[0],
     (await client('invites.write', { 'x-client-key': CK, 'x-org-id': '9' }))[0],
   ], [401, 401, 403]);
-  check('K2 байгууллага хайх — X-Org-Id-гүй; бусад нь X-Org-Id заавал, байгууллага биш бол 403', [
+  check('K2 байгууллага хайх, картын тохиргоо — X-Org-Id-гүй; бусад нь X-Org-Id заавал, байгууллага биш бол 403', [
     await client('organizations.read', { 'x-client-key': CK }),
+    await client('report-configs.read', { 'x-client-key': CK }),
     (await client('results.read', { 'x-client-key': CK }))[0],
     (await client('results.read', { 'x-client-key': CK, 'x-org-id': '5' }))[0],
     await client('results.read', { 'x-client-key': CK, 'x-org-id': '9' }),
-  ], [[200, null], 400, 403, [200, [9, 'org-api', 'client']]]);
+  ], [[200, null], [200, null], 400, 403, [200, [9, 'org-api', 'client']]]);
   delete process.env.CLIENT_API_KEY;
+
+  check('R1 Studio Client тайлан: хэлбэржүүлнэ — буруу график → анхдагч, max<=0 → null, босго эрэмбэлж давхардал/хоосныг хасна', cleanClientReport({
+    hidden: 'yes', title: '  Тамхи ', description: '', levels: { chart: 'donut' }, score: { max: -5, unit: ' оноо ' }, subscales: { chart: 'bar' },
+    thresholds: [{ from: 10, label: 'Өндөр' }, { from: '0', label: 'Бага' }, { from: 10, label: 'Давхар' }, { from: 'x', label: 'Буруу' }, { from: 5, label: ' ' }],
+  }), { hidden: false, title: 'Тамхи', description: null, levels: { chart: 'hbar' }, score: { max: null, unit: 'оноо' }, subscales: { chart: 'bar' },
+    thresholds: [{ from: 0, label: 'Бага' }, { from: 10, label: 'Өндөр' }] });
+  check('R2 хоосон / буруу оролт → бүх хэсэг унтарсан', cleanClientReport(null), { hidden: false, title: null, description: null, levels: null, score: null, subscales: null, thresholds: [] });
 
   console.log(failed === 0 ? '\n✅ БҮГД АМЖИЛТТАЙ' : `\n❌ ${failed} тест унасан`);
   process.exit(failed === 0 ? 0 : 1);
