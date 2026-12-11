@@ -318,6 +318,7 @@ export class ExamDao {
       END AS "invitedLastName"
       `,
 
+        `r.id IS NOT NULL AS "hasResult"`,
         `r.point AS "point"`,
         `r.result AS "result"`,
         `r.value AS "value"`,
@@ -368,8 +369,23 @@ export class ExamDao {
 
     const rows = await query.getRawMany();
 
+    // Тайлангийн сүүлийн төлөв: admin «Дууссан» ч тайлан бэлэн биш шалгалтыг ялгаж харуулна (зөвхөн энэ хуудасны кодууд)
+    const codes = rows.map((row) => row.code).filter(Boolean);
+    const reportStatus = new Map<string, string>(
+      codes.length
+        ? (
+            await this.dataSource.query(
+              `SELECT DISTINCT ON (code) code, status::text AS status FROM report_logs
+               WHERE code = ANY($1) ORDER BY code, "updatedAt" DESC`,
+              [codes],
+            )
+          ).map((r: { code: string; status: string }) => [r.code, r.status])
+        : [],
+    );
+
     const items = rows.map((row) => ({
       ...row,
+      reportStatus: reportStatus.get(row.code) ?? null,
       assessmentId: row.assessmentId ? +row.assessmentId : null,
       buyerUserId: row.buyerUserId ? +row.buyerUserId : null,
       examstatus: row.examstatus ? +row.examstatus : 30,
