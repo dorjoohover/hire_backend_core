@@ -22,8 +22,13 @@ export const ORG_API_FIELDS = {
   cause: 'Задаргааны тайлбар',
 } as const;
 
+/** v1.5.0: Hire Client-ийн үйлчилгээний түлхүүрт (CLIENT_API_KEY) зөвшөөрөх scope — зөвхөн уншилт.
+ *  organizations.read (байгууллага хайх) нь зөвхөн client-д; байгууллагын түлхүүрт хаалттай. */
+export const CLIENT_SCOPES = ['account.read', 'results.read', 'organizations.read'] as const;
+export type ApiScopeName = OrgApiScope | (typeof CLIENT_SCOPES)[number];
+
 export const SCOPE_KEY = 'orgApiScope';
-export const ApiScope = (s: OrgApiScope) => SetMetadata(SCOPE_KEY, s);
+export const ApiScope = (s: ApiScopeName) => SetMetadata(SCOPE_KEY, s);
 
 export const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 

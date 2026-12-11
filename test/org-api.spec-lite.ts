@@ -4,11 +4,13 @@
  *  C* — admin-ий тохиргооны шалгалт (cleanKeyBody).
  *  I* — урилга: шалгалт, createExam → sendLinkToMail дамжуулалт (байгууллагын id-тай).
  *  S* — controller-ийн handler бүр scope-той, JWT биш түлхүүрээр; audit org-api дуудлагыг бичнэ.
+ *  K* — Hire Client-ийн үйлчилгээний түлхүүр (X-Client-Key + X-Org-Id).
  *
  *   npx ts-node -P tsconfig.json -r tsconfig-paths/register test/org-api.spec-lite.ts
  */
 import 'reflect-metadata';
-import { invalidIps, ipAllowed, newKey, parseKey, SCOPE_KEY, ORG_API_SCOPES, stripFields } from '../src/app/org-api/org-api.access';
+import { CLIENT_SCOPES, invalidIps, ipAllowed, newKey, parseKey, SCOPE_KEY, ORG_API_SCOPES, stripFields } from '../src/app/org-api/org-api.access';
+import { OrgApiKeyGuard } from '../src/app/org-api/org-api.guard';
 import { cleanKeyBody } from '../src/app/org-api/org-api-keys.controller';
 import { OrgApiService } from '../src/app/org-api/org-api.service';
 import { OrgApiController } from '../src/app/org-api/org-api.controller';
@@ -91,7 +93,7 @@ const status = async (fn: () => any) => {
   // ── Controller metadata ──
   const handlers = Object.getOwnPropertyNames(OrgApiController.prototype).filter((m) => m !== 'constructor');
   const scopes = handlers.map((h) => Reflect.getMetadata(SCOPE_KEY, (OrgApiController.prototype as any)[h]));
-  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES) && handlers.length === 6, true);
+  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES || CLIENT_SCOPES.includes(s)) && handlers.length === 7, true);
   check('S2 JWT алгасна (@Public) — оронд нь OrgApiKeyGuard', [
     Reflect.getMetadata(IS_PUBLIC_KEY, OrgApiController),
     (Reflect.getMetadata('__guards__', OrgApiController) ?? []).map((g: any) => g.name),
@@ -100,6 +102,30 @@ const status = async (fn: () => any) => {
     shouldAudit('GET', '/api/v1/org-api/exams', 30, undefined, 'org-api'),
     shouldAudit('GET', '/api/v1/userService/user/:id', 30, undefined, 'app'),
   ], [true, false]);
+
+  // ── Hire Client ──
+  const users: any = { 9: { id: 9, email: 'o@x.mn', role: 30, organizationName: 'Org' }, 5: { id: 5, role: 20 } };
+  const ds: any = { query: async (_sql: string, [id]: any[]) => (users[id] ? [users[id]] : []) };
+  const client = async (scope: string, headers: any, env = 'c'.repeat(40)) => {
+    process.env.CLIENT_API_KEY = env;
+    const req: any = { headers };
+    const ctx: any = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => null, getClass: () => null };
+    const st = await status(() => new OrgApiKeyGuard(ds, { getAllAndOverride: () => scope } as any).canActivate(ctx));
+    return [st, req.user ? [req.user.id, req.user.app, req.user.apiKey] : null];
+  };
+  const CK = 'c'.repeat(40);
+  check('K1 буруу / богино (<32) түлхүүр → 401; бичих scope → 403', [
+    (await client('results.read', { 'x-client-key': 'x', 'x-org-id': '9' }))[0],
+    (await client('results.read', { 'x-client-key': 'short', 'x-org-id': '9' }, 'short'))[0],
+    (await client('invites.write', { 'x-client-key': CK, 'x-org-id': '9' }))[0],
+  ], [401, 401, 403]);
+  check('K2 байгууллага хайх — X-Org-Id-гүй; бусад нь X-Org-Id заавал, байгууллага биш бол 403', [
+    await client('organizations.read', { 'x-client-key': CK }),
+    (await client('results.read', { 'x-client-key': CK }))[0],
+    (await client('results.read', { 'x-client-key': CK, 'x-org-id': '5' }))[0],
+    await client('results.read', { 'x-client-key': CK, 'x-org-id': '9' }),
+  ], [[200, null], 400, 403, [200, [9, 'org-api', 'client']]]);
+  delete process.env.CLIENT_API_KEY;
 
   console.log(failed === 0 ? '\n✅ БҮГД АМЖИЛТТАЙ' : `\n❌ ${failed} тест унасан`);
   process.exit(failed === 0 ? 0 : 1);

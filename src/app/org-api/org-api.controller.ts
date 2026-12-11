@@ -11,7 +11,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiProperty, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeEndpoint, ApiOperation, ApiProperty, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
 import { ReportPdfService } from '../exam/report-pdf.service';
@@ -93,6 +93,14 @@ export class OrgApiController {
   @Get('results')
   results(@Request() { user }, @Query() q: any) {
     return this.service.results(user, { serviceId: q.serviceId, since: q.since, page: q.page, limit: q.limit });
+  }
+
+  /** Hire-ийн байгууллагууд + results-аар гарах дууссан шалгалтын тоо — зөвхөн Hire Client (X-Client-Key); байгууллагын гарын авлагад гаргахгүй. */
+  @ApiScope('organizations.read')
+  @ApiExcludeEndpoint()
+  @Get('organizations')
+  organizations(@Query('q') q?: string) {
+    return this.service.organizations(q);
   }
 
   @ApiScope('results.read')

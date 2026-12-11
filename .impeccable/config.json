@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "montserrat",
+        "createdAt": "2026-12-10T00:42:20.541Z",
+        "reason": "Hire brand font: core email templates use font-family 'Montserrat' (32 occurrences); unsubscribe page matches them"
+      }
+    ]
+  }
+}

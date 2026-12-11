@@ -120,6 +120,25 @@ export class OrgApiService {
     return { data, count, page, limit };
   }
 
+  /** Hire Client-ийн "Hire-аас нэмэх" хайлт (шинэ нь эхэнд, 20 хүртэл). completed = results-аар гарах тоо. */
+  async organizations(q?: string) {
+    const term = String(q ?? '').trim().slice(0, 100);
+    const args: any[] = [Role.organization];
+    let filter = '';
+    if (term) {
+      args.push(`%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, term);
+      filter = `AND (u."organizationName" ILIKE $2 OR u.email ILIKE $2 OR u.id::text = $3)`;
+    }
+    return this.ds.query(
+      `SELECT u.id, u."organizationName" AS name, u.email,
+              (SELECT count(*)::int FROM exam e JOIN "userService" s ON s.id = e."serviceId"
+                WHERE s."userId" = u.id AND e."userEndDate" IS NOT NULL AND COALESCE(e."isPreview", false) = false AND ${LIVE}
+                  AND EXISTS (SELECT 1 FROM result r WHERE r.code = e.code AND r."parentId" IS NULL)) AS completed
+         FROM users u WHERE u.role = $1 ${filter} ORDER BY u.id DESC LIMIT 20`,
+      args,
+    );
+  }
+
   async result(org: OrgCaller, code: string) {
     const { data } = await this.results(org, { code, limit: 1 });
     if (!data.length) {
