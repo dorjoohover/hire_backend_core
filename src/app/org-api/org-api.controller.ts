@@ -111,6 +111,14 @@ export class OrgApiController {
     return this.service.reportConfigs();
   }
 
+  /** Тестийн асуулт тус бүрийн хариулт (raw) — зөвхөн Hire Client-ийн админ (X-Client-Key + X-Org-Id). */
+  @ApiScope('answers.read')
+  @ApiExcludeEndpoint()
+  @Get('answers')
+  answers(@Request() { user }, @Query('assessmentId') assessmentId: string) {
+    return this.service.answers(user, assessmentId);
+  }
+
   @ApiScope('results.read')
   @ApiOperation({ summary: 'Нэг шалгалтын үр дүн' })
   @Get('exams/:code/result')

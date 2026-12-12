@@ -24,8 +24,9 @@ export const ORG_API_FIELDS = {
 
 /** v1.5.0: Hire Client-ийн үйлчилгээний түлхүүрт (CLIENT_API_KEY) зөвшөөрөх scope — зөвхөн уншилт.
  *  organizations.read (байгууллага хайх), report-configs.read (Studio-ийн картын тохиргоо) нь зөвхөн client-д,
- *  байгууллагад хамааралгүй (X-Org-Id-гүй); байгууллагын түлхүүрт хаалттай. */
-export const CLIENT_SCOPES = ['account.read', 'results.read', 'organizations.read', 'report-configs.read'] as const;
+ *  байгууллагад хамааралгүй (X-Org-Id-гүй); answers.read (асуулт тус бүрийн raw хариулт) зөвхөн client-д, X-Org-Id-тэй.
+ *  ORG_API_SCOPES-д байхгүй тул байгууллагын түлхүүрт хаалттай. */
+export const CLIENT_SCOPES = ['account.read', 'results.read', 'organizations.read', 'report-configs.read', 'answers.read'] as const;
 export const CLIENT_GLOBAL_SCOPES: readonly string[] = ['organizations.read', 'report-configs.read'];
 export type ApiScopeName = OrgApiScope | (typeof CLIENT_SCOPES)[number];
 

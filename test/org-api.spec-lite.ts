@@ -5,6 +5,7 @@
  *  I* — урилга: шалгалт, createExam → sendLinkToMail дамжуулалт (байгууллагын id-тай).
  *  S* — controller-ийн handler бүр scope-той, JWT биш түлхүүрээр; audit org-api дуудлагыг бичнэ.
  *  K* — Hire Client-ийн үйлчилгээний түлхүүр (X-Client-Key + X-Org-Id).
+ *  P* — raw хариултын хүснэгт (pivotAnswers).
  *
  *   npx ts-node -P tsconfig.json -r tsconfig-paths/register test/org-api.spec-lite.ts
  */
@@ -17,6 +18,7 @@ import { OrgApiController } from '../src/app/org-api/org-api.controller';
 import { IS_PUBLIC_KEY } from '../src/auth/guards/jwt/jwt-auth-guard';
 import { shouldAudit } from '../src/app/audit-log/audit.interceptor';
 import { cleanClientReport } from '../src/app/pdf-template/client-report';
+import { pivotAnswers } from '../src/app/org-api/org-api.answers';
 
 let failed = 0;
 const check = (name: string, actual: any, expected: any) => {
@@ -94,7 +96,7 @@ const status = async (fn: () => any) => {
   // ── Controller metadata ──
   const handlers = Object.getOwnPropertyNames(OrgApiController.prototype).filter((m) => m !== 'constructor');
   const scopes = handlers.map((h) => Reflect.getMetadata(SCOPE_KEY, (OrgApiController.prototype as any)[h]));
-  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES || CLIENT_SCOPES.includes(s)) && handlers.length === 8, true);
+  check('S1 handler бүр мэдэгдэж буй scope-той', scopes.every((s) => s in ORG_API_SCOPES || CLIENT_SCOPES.includes(s)) && handlers.length === 9, true);
   check('S2 JWT алгасна (@Public) — оронд нь OrgApiKeyGuard', [
     Reflect.getMetadata(IS_PUBLIC_KEY, OrgApiController),
     (Reflect.getMetadata('__guards__', OrgApiController) ?? []).map((g: any) => g.name),
@@ -127,6 +129,11 @@ const status = async (fn: () => any) => {
     (await client('results.read', { 'x-client-key': CK, 'x-org-id': '5' }))[0],
     await client('results.read', { 'x-client-key': CK, 'x-org-id': '9' }),
   ], [[200, null], [200, null], 400, 403, [200, [9, 'org-api', 'client']]]);
+  check('K3 raw хариулт (answers.read): зөвхөн client, X-Org-Id заавал; байгууллагын түлхүүрт байхгүй', [
+    (await client('answers.read', { 'x-client-key': CK }))[0],
+    await client('answers.read', { 'x-client-key': CK, 'x-org-id': '9' }),
+    'answers.read' in ORG_API_SCOPES,
+  ], [400, [200, [9, 'org-api', 'client']], false]);
   delete process.env.CLIENT_API_KEY;
 
   check('R1 Studio Client тайлан: хэлбэржүүлнэ — буруу график → анхдагч, max<=0 → null, босго эрэмбэлж давхардал/хоосныг хасна', cleanClientReport({
@@ -134,6 +141,21 @@ const status = async (fn: () => any) => {
     thresholds: [{ from: 10, label: 'Өндөр' }, { from: '0', label: 'Бага' }, { from: 10, label: 'Давхар' }, { from: 'x', label: 'Буруу' }, { from: 5, label: ' ' }],
   }), { hidden: false, title: 'Тамхи', description: null, levels: { chart: 'hbar' }, score: { max: null, unit: 'оноо' }, subscales: { chart: 'bar' },
     thresholds: [{ from: 0, label: 'Бага' }, { from: 10, label: 'Өндөр' }] });
+  {
+    const cell = (exam: number, q: number, r: number | null, c_ord: number | null, q_ord: number, r_ord: number | null, q_name: string, r_name: string | null, v: string | null) =>
+      ({ exam, q, r, c_ord, q_ord, r_ord, q_name, r_name, v });
+    const { columns, answersOf } = pivotAnswers([
+      cell(1, 30, null, 2, 1, null, 'Сүүлийн ангилал', null, 'Тийм'),
+      cell(1, 20, 7, 1, 2, 2, 'Матриц', 'Мөр Б', '3'),
+      cell(1, 20, 6, 1, 2, 1, 'Матриц', 'Мөр А', '5'),
+      cell(2, 10, null, 1, 1, null, 'Олон сонголт', null, 'А; В'),
+      cell(2, 40, null, null, 1, null, 'Ангилалгүй', null, null),
+    ]);
+    check('P1 raw хүснэгт: ангилал → асуулт → мөрөөр эрэмбэлж дугаарлана (ангилалгүй нь сүүлд), матрицын мөр "N.k. асуулт — мөр", хариугүй → null', [columns, answersOf(1), answersOf(2), answersOf(3)], [
+      ['1. Олон сонголт', '2.1. Матриц — Мөр А', '2.2. Матриц — Мөр Б', '3. Сүүлийн ангилал', '4. Ангилалгүй'],
+      [null, '5', '3', 'Тийм', null], ['А; В', null, null, null, null], [null, null, null, null, null],
+    ]);
+  }
   check('R2 хоосон / буруу оролт → бүх хэсэг унтарсан', cleanClientReport(null), { hidden: false, title: null, description: null, levels: null, score: null, subscales: null, thresholds: [] });
 
   console.log(failed === 0 ? '\n✅ БҮГД АМЖИЛТТАЙ' : `\n❌ ${failed} тест унасан`);

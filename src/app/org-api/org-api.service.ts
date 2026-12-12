@@ -4,6 +4,7 @@ import { PaymentStatus } from 'src/base/constants';
 import { Role } from 'src/auth/guards/role/role.enum';
 import { UserServiceService } from '../user.service/user.service.service';
 import { listClientReports } from '../pdf-template/client-report';
+import { ANSWERS_SQL, AnswerCell, pivotAnswers } from './org-api.answers';
 
 export type OrgCaller = { id: number; email: string; organizationName?: string };
 export type ExamStatus = 'notStarted' | 'started' | 'completed' | 'expired';
@@ -142,6 +143,30 @@ export class OrgApiService {
 
   reportConfigs() {
     return listClientReports(this.ds);
+  }
+
+  /** Hire Client-ийн админы raw: байгууллагын тухайн тестийн дууссан шалгалт бүрийн асуулт тус бүрийн хариулт. */
+  async answers(org: OrgCaller, assessmentId: any) {
+    const aid = Number(assessmentId);
+    if (!Number.isInteger(aid) || aid <= 0) throw badRequest('assessmentId шаардлагатай.');
+    const people = await this.ds.query(
+      `SELECT e.id, e.code, e."assessmentName", e."userEndDate" AS "completedAt",
+              COALESCE(NULLIF(e.email, ''), u.email) AS email, COALESCE(NULLIF(e.lastname, ''), u.lastname) AS lastname,
+              COALESCE(NULLIF(e.firstname, ''), u.firstname) AS firstname, COALESCE(NULLIF(e.phone, ''), u.phone) AS phone
+         FROM exam e JOIN "userService" s ON s.id = e."serviceId" LEFT JOIN users u ON u.id = e."userId"
+        WHERE s."userId" = $1 AND e."assessmentId" = $2 AND e."userEndDate" IS NOT NULL
+          AND COALESCE(e."isPreview", false) = false AND ${LIVE}
+        ORDER BY e."userEndDate", e.id`,
+      [org.id, aid],
+    );
+    const cells: AnswerCell[] = people.length ? await this.ds.query(ANSWERS_SQL, [people.map((p) => p.id)]) : [];
+    const { columns, answersOf } = pivotAnswers(cells);
+    return {
+      assessmentId: aid,
+      name: people[0]?.assessmentName ?? null,
+      columns,
+      rows: people.map(({ id, assessmentName: _n, ...p }) => ({ ...p, answers: answersOf(id) })),
+    };
   }
 
   async result(org: OrgCaller, code: string) {
