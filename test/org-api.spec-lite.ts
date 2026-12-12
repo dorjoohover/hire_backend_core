@@ -140,7 +140,13 @@ const status = async (fn: () => any) => {
     hidden: 'yes', title: '  Тамхи ', description: '', levels: { chart: 'donut' }, score: { max: -5, unit: ' оноо ' }, subscales: { chart: 'bar' },
     thresholds: [{ from: 10, label: 'Өндөр' }, { from: '0', label: 'Бага' }, { from: 10, label: 'Давхар' }, { from: 'x', label: 'Буруу' }, { from: 5, label: ' ' }],
   }), { hidden: false, title: 'Тамхи', description: null, levels: { chart: 'hbar' }, score: { max: null, unit: 'оноо' }, subscales: { chart: 'bar' },
-    thresholds: [{ from: 0, label: 'Бага' }, { from: 10, label: 'Өндөр' }] });
+    thresholds: [{ from: 0, label: 'Бага' }, { from: 10, label: 'Өндөр' }], charts: null });
+  check('R3 графикууд: үл мэдэх төрлийг хасна, өгөгдөл төрөлд тохирохгүй бол анхдагч, бүлэглэлт зөвхөн шаардлагатайд, 8 хүртэл', [
+    cleanClientReport({ charts: [{ type: 'pie', source: 'subscales', group: 'department', title: ' Түвшин ' }, { type: 'sankey' }, { type: 'stacked', group: 'x' },
+      { type: 'boxplot', source: 'subscales', group: 'month' }, { type: 'boxplot', source: 'score', group: 'gender' }] }).charts,
+    cleanClientReport({ charts: Array(12).fill({ type: 'bar' }) }).charts?.length,
+  ], [[{ type: 'pie', source: 'levels', group: null, title: 'Түвшин' }, { type: 'stacked', source: 'levels', group: 'month', title: null },
+    { type: 'boxplot', source: 'subscales', group: null, title: null }, { type: 'boxplot', source: 'score', group: 'month', title: null }], 8]);
   {
     const cell = (exam: number, q: number, r: number | null, c_ord: number | null, q_ord: number, r_ord: number | null, q_name: string, r_name: string | null, v: string | null) =>
       ({ exam, q, r, c_ord, q_ord, r_ord, q_name, r_name, v });
@@ -156,7 +162,7 @@ const status = async (fn: () => any) => {
       [null, '5', '3', 'Тийм', null], ['А; В', null, null, null, null], [null, null, null, null, null],
     ]);
   }
-  check('R2 хоосон / буруу оролт → бүх хэсэг унтарсан', cleanClientReport(null), { hidden: false, title: null, description: null, levels: null, score: null, subscales: null, thresholds: [] });
+  check('R2 хоосон / буруу оролт → бүх хэсэг унтарсан', cleanClientReport(null), { hidden: false, title: null, description: null, levels: null, score: null, subscales: null, thresholds: [], charts: null });
 
   console.log(failed === 0 ? '\n✅ БҮГД АМЖИЛТТАЙ' : `\n❌ ${failed} тест унасан`);
   process.exit(failed === 0 ? 0 : 1);
