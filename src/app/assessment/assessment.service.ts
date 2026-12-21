@@ -243,6 +243,10 @@ export class AssessmentService {
           feedback,
           percentage,
           comments,
+          // №7: admin-ий цэс (хянуулах / батлах / засах, «Prod-д шинэчлэх») эдгээрээр харагдана.
+          reviewStatus: a.reviewStatus ?? null,
+          reviewNote: a.reviewNote ?? null,
+          sourceAssessmentId: a.sourceAssessmentId ?? null,
         };
       });
 
@@ -353,6 +357,93 @@ export class AssessmentService {
     return { tests, total: { invited: sum('invited'), completed: sum('completed'), revenue: sum('revenue'), supplierAmount: sum('supplierAmount') } };
   }
 
+  // ── Нийлүүлэгчийн тооцоо (орлого / зарлага) ─────────────────────────────────
+  private async assertSupplier(id: number) {
+    const [u] = await this.dao.sql(`SELECT 1 FROM users WHERE id = $1 AND role = $2`, [id, Role.supplier]);
+    if (!u) throw new HttpException('Нийлүүлэгч олдсонгүй.', HttpStatus.NOT_FOUND);
+  }
+
+  private static month(m: string) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(m ?? ''))) throw new HttpException('Сар YYYY-MM хэлбэртэй байна.', HttpStatus.BAD_REQUEST);
+    return m;
+  }
+
+  /** Тухайн сарын тооцоо (хаасан бол хадгалсан дүн, эс бөгөөс одоогийн хувиар урьдчилсан), шилжүүлэг, үлдэгдэл. */
+  public async supplierLedger(supplierId: number, month: string) {
+    await this.assertSupplier(supplierId);
+        const [closed] = await this.dao.sql(
+      `SELECT lines, revenue, amount, "closedAt", "closedBy" FROM supplier_month_close WHERE "supplierId" = $1 AND month = $2`,
+      [supplierId, AssessmentService.month(month)],
+    );
+    const lines = closed ? closed.lines : (await this.dao.supplierMonthLines(supplierId, month)).map(lineAmount);
+    const [bal] = await this.dao.sql(
+      `SELECT (SELECT COALESCE(sum(amount), 0) FROM supplier_month_close WHERE "supplierId" = $1)::bigint AS earned,
+              (SELECT COALESCE(sum(amount), 0) FROM supplier_payout WHERE "supplierId" = $1)::bigint AS paid`,
+      [supplierId],
+    );
+    return {
+      month,
+      closed: closed ? { closedAt: closed.closedAt, closedBy: closed.closedBy } : null,
+      lines,
+      total: { revenue: lines.reduce((a, l) => a + +l.revenue, 0), amount: lines.reduce((a, l) => a + +l.amount, 0) },
+      balance: { earned: +bal.earned, paid: +bal.paid, due: +bal.earned - +bal.paid },
+      months: await this.dao.sql(
+        `SELECT month, revenue::bigint::float8 AS revenue, amount::bigint::float8 AS amount, "closedAt" FROM supplier_month_close WHERE "supplierId" = $1 ORDER BY month DESC`,
+        [supplierId],
+      ),
+      payouts: await this.dao.sql(
+        `SELECT id, amount::float8 AS amount, to_char("paidAt", 'YYYY-MM-DD') AS "paidAt", note, "createdAt" FROM supplier_payout WHERE "supplierId" = $1 ORDER BY "paidAt" DESC, id DESC`,
+        [supplierId],
+      ),
+    };
+  }
+
+  /** Сарыг хаана: тест бүрийн борлуулалт × тэр үеийн хувийг хадгална. Дуусаагүй сар, давхар хаалт → татгалзана. */
+  public async closeSupplierMonth(supplierId: number, month: string, userId: number) {
+    await this.assertSupplier(supplierId);
+        const [{ now }] = await this.dao.sql(`SELECT to_char(now() AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM') AS now`);
+    if (AssessmentService.month(month) >= now) throw new HttpException('Зөвхөн дууссан сарыг хаана.', HttpStatus.BAD_REQUEST);
+    const lines = (await this.dao.supplierMonthLines(supplierId, month)).map(lineAmount);
+    const revenue = lines.reduce((a, l) => a + l.revenue, 0);
+    const amount = lines.reduce((a, l) => a + l.amount, 0);
+    const done = await this.dao.sql(
+      `INSERT INTO supplier_month_close ("supplierId", month, lines, revenue, amount, "closedBy")
+       VALUES ($1, $2, $3::jsonb, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING month`,
+      [supplierId, month, JSON.stringify(lines), revenue, amount, userId],
+    );
+    if (!done.length) throw new HttpException(`${month} аль хэдийн хаагдсан.`, HttpStatus.CONFLICT);
+    return { month, revenue, amount, lines };
+  }
+
+  public async addSupplierPayout(supplierId: number, body: { amount?: number; paidAt?: string; note?: string }, userId: number) {
+    await this.assertSupplier(supplierId);
+    const amount = Number(body?.amount);
+    if (!Number.isInteger(amount) || amount <= 0) throw new HttpException('Дүн 0-ээс их бүхэл тоо байна.', HttpStatus.BAD_REQUEST);
+    const paidAt = String(body?.paidAt ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidAt) || Number.isNaN(Date.parse(paidAt))) {
+      throw new HttpException('Огноо YYYY-MM-DD хэлбэртэй байна.', HttpStatus.BAD_REQUEST);
+    }
+    const [row] = await this.dao.sql(
+      `INSERT INTO supplier_payout ("supplierId", amount, "paidAt", note, "createdBy") VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [supplierId, amount, paidAt, String(body?.note ?? '').slice(0, 500) || null, userId],
+    );
+    return { id: row.id, amount, paidAt };
+  }
+
+  /** Буруу бүртгэсэн шилжүүлгийг устгана. */
+  public async removeSupplierPayout(id: number) {
+    const rows = await this.dao.sql(`WITH d AS (DELETE FROM supplier_payout WHERE id = $1 RETURNING id) SELECT id FROM d`, [id]);
+    if (!rows.length) throw new HttpException('Олдсонгүй.', HttpStatus.NOT_FOUND);
+    return { id };
+  }
+
+  public async supplierList() {
+    return this.dao.sql(
+      `SELECT id, email, firstname, lastname FROM users WHERE role = $1 ORDER BY id`,
+      [Role.supplier],
+    );
+  }
+
   public async remove(id: number) {
     const res = await this.dao.deleteOne(id);
     this.cache.del(HOME_KEY);
@@ -363,4 +454,10 @@ export class AssessmentService {
     // await this.dao.clear();
     // await this.levelDao.clear();
   }
+}
+
+/** Тестийн мөр: ногдох дүн = борлуулалт × хувь (supplierStats-тай ижил бүхэлчлэл). */
+function lineAmount(l: { assessmentId: number; name: string; share: number; revenue: string | number }) {
+  const revenue = +l.revenue;
+  return { assessmentId: +l.assessmentId, name: l.name, share: +l.share, revenue, amount: Math.round((revenue * (+l.share || 0)) / 100) };
 }

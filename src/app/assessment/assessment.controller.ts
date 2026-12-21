@@ -146,6 +146,14 @@ export class AssessmentController {
     return this.assessmentService.setReview(+id, ['draft', 'rejected'], { reviewStatus: 'review' });
   }
 
+  /** Нийлүүлэгчийн орчин: батлагдсан тестээ дахин засахаар нээнэ (approved → draft); засаад дахин илгээнэ. */
+  @Roles(Role.supplier)
+  @SupplierScope('assessment:param:read')
+  @Post(':id/reopen')
+  reopen(@Param('id') id: string) {
+    return this.assessmentService.setReview(+id, ['approved'], { reviewStatus: 'draft', reviewNote: null });
+  }
+
   /** №7: admin хянана. Body: { approve: boolean, note?, supplierShare? (0–100) }. */
   @ADMINS()
   @Perm('tests.edit')
@@ -172,6 +180,46 @@ export class AssessmentController {
     return this.assessmentService.supplierStats(id);
   }
   // Тест устгах — ЗӨВХӨН super admin. RolesGuard нь admin app-ийн admin / tester-ийг
+  /** Тооцоо: сарын борлуулалт / ногдох дүн (хаасан бол хадгалсан), шилжүүлэг, үлдэгдэл. Admin: ?supplier=<id>. */
+  @Roles(Role.supplier, Role.super_admin, Role.admin, Role.tester)
+  @Perm('payments.manage')
+  @Get('supplier/ledger')
+  supplierLedger(@Query('supplier') supplier: string, @Query('month') month: string, @Request() { user }) {
+    const id = +user['role'] === Role.supplier ? +user['id'] : +supplier;
+    if (!id) throw new BadRequestException('supplier=<хэрэглэгчийн id>');
+    return this.assessmentService.supplierLedger(id, month);
+  }
+
+  @ADMINS()
+  @Perm('payments.manage')
+  @Get('supplier/list')
+  supplierList() {
+    return this.assessmentService.supplierList();
+  }
+
+  /** Body: { supplier, month: 'YYYY-MM' } — дууссан сарыг хаана. */
+  @ADMINS()
+  @Perm('payments.manage')
+  @Post('supplier/close')
+  closeSupplierMonth(@Body() body: { supplier: number; month: string }, @Request() { user }) {
+    return this.assessmentService.closeSupplierMonth(+body?.supplier, body?.month, +user['id']);
+  }
+
+  /** Body: { supplier, amount, paidAt: 'YYYY-MM-DD', note? } — нийлүүлэгчид шилжүүлсэн мөнгө. */
+  @ADMINS()
+  @Perm('payments.manage')
+  @Post('supplier/payout')
+  addSupplierPayout(@Body() body: { supplier: number; amount: number; paidAt: string; note?: string }, @Request() { user }) {
+    return this.assessmentService.addSupplierPayout(+body?.supplier, body, +user['id']);
+  }
+
+  @ADMINS()
+  @Perm('payments.manage')
+  @Delete('supplier/payout/:id')
+  removeSupplierPayout(@Param('id') id: string) {
+    return this.assessmentService.removeSupplierPayout(+id);
+  }
+
   // @Roles-оос үл хамааран нэвтрүүлдэг тул энд шууд шалгана.
   @Roles(Role.super_admin)
   @Delete(':id')

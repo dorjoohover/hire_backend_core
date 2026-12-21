@@ -20,7 +20,18 @@ export type SupplierKind =
   | 'answerCategory:param'
   | 'answerCategory:body'
   | 'rule:param'
-  | 'rule:body';
+  | 'rule:body'
+  // Studio (зөвхөн нийлүүлэгчийн орчинд — src/base/supplier-env.ts)
+  | 'shared' // бүх нийлүүлэгчийн нийтлэг сан (icon жагсаалт / upload, зураг upload) — тестээр шалгахгүй
+  | 'assessment:aparam' // :assessmentId = assessment
+  | 'assessment:aparam:read'
+  | 'assessment:query:read' // ?assessmentId
+  | 'assessment:body:read' // { assessment }
+  | 'template:param' // :id = pdf_template
+  | 'template:param:read'
+  | 'template:body' // { assessmentId } (шинэ загвар / import)
+  | 'preview:body:read' // { template.assessmentId, examCode? }
+  | 'exam:param:read'; // :code = exam (studio preview)
 export const SupplierScope = (kind: SupplierKind) => SetMetadata(SUPPLIER_KEY, kind);
 
 const Q_ASSESS = `SELECT qc."assessmentId" a FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE q.id = ANY($1)`;
@@ -31,7 +42,9 @@ const SQL = {
   matrix: `SELECT qc."assessmentId" a FROM "questionAnswerMatrix" x JOIN question q ON q.id = x."questionId" JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE x.id = ANY($1)`,
   answerCategory: `SELECT "assessmentId" a FROM "questionAnswerCategory" WHERE id = ANY($1)`,
   rule: `SELECT qc."assessmentId" a FROM "questionRule" r JOIN question q ON q.id = r."targetQuestionId" JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE r.id = ANY($1)`,
+  template: `SELECT "assessmentId" a FROM pdf_template WHERE id = ANY($1)`,
 };
+const EXAM_BY_CODE = `SELECT "assessmentId" a FROM exam WHERE code::text = ANY($1::text[])`;
 
 const ints = (xs: unknown[]) => [...new Set(xs.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 
@@ -45,6 +58,12 @@ export async function supplierAssessments(ds: DataSource, kind: SupplierKind, re
     const rows: { a: number }[] = await ds.query(SQL[table], [ids]);
     // id бүр яг нэг мөр (дээш чиглэсэн inner join) — байхгүй id-г алгасахгүй, татгалзана.
     return rows.length === ids.length ? rows.map((r) => r.a) : null;
+  };
+  const exams = async (raw: unknown[]) => {
+    const codes = [...new Set(raw.filter((c) => c != null && `${c}` !== '').map(String))];
+    if (!codes.length) return [];
+    const rows: { a: number }[] = await ds.query(EXAM_BY_CODE, [codes]);
+    return rows.length === codes.length ? rows.map((r) => r.a) : null;
   };
   const all = async (...parts: Promise<number[] | null>[]) => {
     const got = await Promise.all(parts);
@@ -85,6 +104,24 @@ export async function supplierAssessments(ds: DataSource, kind: SupplierKind, re
         look('answer', [b.dependsOnAnswerId, b.targetAnswerId]),
         look('matrix', [b.dependsOnMatrixId]),
       );
+    case 'assessment:aparam':
+    case 'assessment:aparam:read':
+      return ints([p.assessmentId]);
+    case 'assessment:query:read':
+      return ints([req.query?.assessmentId]);
+    case 'assessment:body:read':
+      return ints([b.assessment]);
+    case 'template:param:read':
+      return look('template', [p.id]);
+    case 'template:param': // PUT body-оор өөр тест рүү зөөхийг ч хаана
+      return all(look('template', [p.id]), Promise.resolve(ints([b.assessmentId])));
+    case 'template:body':
+      return ints([b.assessmentId]);
+    case 'preview:body:read':
+      // examCode өгвөл тэр шалгалт ч өөрийн тестийнх байх ёстой (бусдын бодит үр дүнгээр preview хийхгүй).
+      return all(Promise.resolve(ints([b.template?.assessmentId])), exams([b.examCode]));
+    case 'exam:param:read':
+      return exams([p.code]);
     default:
       return null;
   }
@@ -92,7 +129,7 @@ export async function supplierAssessments(ds: DataSource, kind: SupplierKind, re
 
 /** Бүх тест энэ нийлүүлэгчийнх; засах үед draft / rejected байх ёстой. */
 export async function assertSupplierScope(ds: DataSource, kind: SupplierKind, req: any) {
-  if (kind === 'create') return;
+  if (kind === 'create' || kind === 'shared') return;
   const ids = await supplierAssessments(ds, kind, req);
   if (!ids?.length) throw new ForbiddenException('Тест тодорхойгүй эсвэл танд хамааралгүй.');
   const rows: { id: number; createdUser: number; reviewStatus: string | null }[] = await ds.query(
@@ -105,5 +142,22 @@ export async function assertSupplierScope(ds: DataSource, kind: SupplierKind, re
     rows.every((r) => +r.createdUser === +req.user.id && (read || ['draft', 'rejected'].includes(r.reviewStatus ?? '')));
   if (!ok) {
     throw new ForbiddenException('Зөвхөн өөрийн, хянуулахаар илгээгээгүй (ноорог / буцаагдсан) тестээ засна.');
+  }
+}
+
+/** Тестийн агуулгыг өөрчлөх route уу (унших, шинээр үүсгэх, тестийн мөр өөрөө — үнэ / төлөв — биш). */
+export const isContentWrite = (kind: SupplierKind) =>
+  !kind.endsWith(':read') && !['create', 'shared', 'assessment:param'].includes(kind);
+
+/**
+ * Prod: нийлүүлэгчийн орчноос оруулсан (`sourceAssessmentId`-тай) тестийн агуулгыг энд засахгүй — эс бөгөөс
+ * дараагийн «Prod-д шинэчлэх» дарж устгана. Олдохгүй id-г энд хаахгүй (үйлдэл өөрөө алдаа өгнө).
+ */
+export async function assertNotLinked(ds: DataSource, kind: SupplierKind, req: any) {
+  const ids = (await supplierAssessments(ds, kind, req)) ?? [];
+  if (!ids.length) return;
+  const [hit] = await ds.query(`SELECT 1 FROM assessment WHERE id = ANY($1) AND "sourceAssessmentId" IS NOT NULL LIMIT 1`, [ids]);
+  if (hit) {
+    throw new ForbiddenException('Нийлүүлэгчийн тест — агуулгыг нийлүүлэгчийн орчинд засаад «Prod-д шинэчлэх»-ээр оруулна.');
   }
 }

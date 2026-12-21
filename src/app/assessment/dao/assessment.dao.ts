@@ -130,6 +130,24 @@ export class AssessmentDao {
       [userId],
     );
 
+  /**
+   * Нийлүүлэгчийн нэг сарын (Улаанбаатарын цагаар) төлөгдсөн борлуулалт, тест бүрээр — supplierStats-тай ижил
+   * дүрэм (устгасан багц ч). userService."createdAt" нь timestamp (DB-ийн UTC) гэж үзнэ.
+   */
+  /** Нийлүүлэгчийн тооцооны (supplier_month_close / supplier_payout) энгийн SQL. */
+  sql = (sql: string, params?: unknown[]): Promise<any[]> => this.dataSource.query(sql, params);
+
+  supplierMonthLines = (supplierId: number, month: string): Promise<{ assessmentId: number; name: string; share: number; revenue: string }[]> =>
+    this.dataSource.query(
+      `SELECT a.id AS "assessmentId", a.name, COALESCE(a."supplierShare", 0)::int AS share, sum(s.price)::bigint AS revenue
+         FROM assessment a
+         JOIN "userService" s ON s."assessmentId" = a.id AND s.status = 20
+          AND to_char((s."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ulaanbaatar', 'YYYY-MM') = $2
+        WHERE a."createdUser" = $1
+        GROUP BY a.id ORDER BY a.id`,
+      [supplierId, month],
+    );
+
   findAll = async (pg: PaginationDto, showAll = false) => {
     const whereCondition: any = {};
     if (pg.type) {

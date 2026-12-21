@@ -483,6 +483,38 @@ LEFT JOIN "questionAnswerCategory" mcat ON mcat.id = m."categoryId"`,
   `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "reviewStatus" VARCHAR(10)`,
   `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "reviewNote" TEXT`,
   `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "supplierShare" SMALLINT`,
+  // Нийлүүлэгчийн орчноос (SUPPLIER_ENV) оруулсан тест: эх тестийн id ба мөр бүрийн id-ийн харгалзаа —
+  // «Prod-д шинэчлэх» нь үүгээр prod-ын мөрийг олно (assessment-transfer.service.ts updateFromBundle).
+  `ALTER TABLE assessment ADD COLUMN IF NOT EXISTS "sourceAssessmentId" INTEGER`,
+  `CREATE TABLE IF NOT EXISTS assessment_transfer_map (
+    "assessmentId" INTEGER NOT NULL REFERENCES assessment(id) ON DELETE CASCADE,
+    kind VARCHAR(4) NOT NULL,
+    src INTEGER NOT NULL,
+    dst INTEGER NOT NULL,
+    PRIMARY KEY ("assessmentId", kind, src)
+  )`,
+  // Нийлүүлэгчийн тооцоо: сарыг «хаахад» тест бүрийн борлуулалт, хувь, дүнг хадгална (хувь дараа өөрчлөгдсөн ч
+  // хаасан сар өөрчлөгдөхгүй); нийлүүлэгчид шилжүүлсэн мөнгө (зарлага). Үлдэгдэл = хаасан сарын дүн − шилжүүлсэн.
+  `CREATE TABLE IF NOT EXISTS supplier_month_close (
+    "supplierId" INTEGER NOT NULL,
+    month CHAR(7) NOT NULL,
+    lines JSONB NOT NULL,
+    revenue BIGINT NOT NULL,
+    amount BIGINT NOT NULL,
+    "closedBy" INTEGER,
+    "closedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY ("supplierId", month)
+  )`,
+  `CREATE TABLE IF NOT EXISTS supplier_payout (
+    id SERIAL PRIMARY KEY,
+    "supplierId" INTEGER NOT NULL,
+    amount BIGINT NOT NULL CHECK (amount > 0),
+    "paidAt" DATE NOT NULL,
+    note TEXT,
+    "createdBy" INTEGER,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_supplier_payout_supplier ON supplier_payout ("supplierId", "paidAt")`,
   `ALTER TYPE email_logs_type_enum ADD VALUE IF NOT EXISTS '60'`,
   `ALTER TABLE "userService" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMPTZ`,
   `CREATE TABLE IF NOT EXISTS audit_log (

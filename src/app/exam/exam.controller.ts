@@ -45,6 +45,7 @@ import { ReportService } from '../report/report.service';
 import { REPORT_STATUS } from 'src/base/constants';
 import { ReportAccessService } from '../report-access/report-access.service';
 import { Perm } from 'src/auth/guards/role/permissions';
+import { SupplierScope } from 'src/auth/guards/role/supplier-scope';
 import { ReportPdfService } from './report-pdf.service';
 
 @Controller('exam')
@@ -370,6 +371,7 @@ export class ExamController {
   // (хадгалахгүй) гаргаад устгана. Тоонд орохгүй, тайлан/и-мэйл үүсгэхгүй.
   @Roles(Role.admin, Role.super_admin, Role.tester)
   @Perm('tests.edit')
+  @SupplierScope('assessment:body:read')
   @Post('studio-preview')
   createStudioPreview(@Body() dto: { assessment: number }, @Request() { user }: { user: UserEntity }) {
     return this.examService.createStudioPreview(Number(dto?.assessment), user);
@@ -377,6 +379,7 @@ export class ExamController {
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
   @Perm('tests.edit')
+  @SupplierScope('exam:param:read')
   @Get('studio-preview/:code')
   @ApiParam({ name: 'code' })
   studioPreviewStatus(@Param('code') code: string) {
@@ -386,6 +389,7 @@ export class ExamController {
   // Studio-ийн (хадгалаагүй байж болох) template-ээр тухайн туршилтын бодит хариултаар PDF.
   @Roles(Role.admin, Role.super_admin, Role.tester)
   @Perm('tests.edit')
+  @SupplierScope('exam:param:read')
   @Post('studio-preview/:code/report')
   @ApiParam({ name: 'code' })
   async studioPreviewReport(
@@ -425,6 +429,7 @@ export class ExamController {
 
   @Roles(Role.admin, Role.super_admin, Role.tester)
   @Perm('tests.edit')
+  @SupplierScope('exam:param:read') // зөвхөн preview шалгалт устгана (deletePreviewByCode)
   @Delete('studio-preview/:code')
   @ApiParam({ name: 'code' })
   deleteStudioPreview(@Param('code') code: string) {

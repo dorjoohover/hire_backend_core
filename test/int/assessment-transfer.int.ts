@@ -204,6 +204,73 @@ async function viewVsTable(ds: DataSource, id: number) {
   const res3 = await svc.importBundle(v2, 7);
   check('R3 шинэ хувилбарын үл мэдэгдэх талбар → алгасаж анхааруулна', res3.warnings.some((w) => /assessment\.someFutureColumn/.test(w)), true);
 
+  // ---------------- S: нийлүүлэгчийн орчин (SUPPLIER_ENV) → prod: холбоос, «Prod-д шинэчлэх»
+  // Нэг DB-г хоёр орчин гэж үзнэ: эх = res.id (нийлүүлэгчийн тест), prod хуулбарыг import-оор үүсгэнэ.
+  const supId = res.id;
+  const supExport = async () => {
+    process.env.SUPPLIER_ENV = '1';
+    try { return JSON.parse(JSON.stringify(await svc.exportBundle(supId))); } finally { delete process.env.SUPPLIER_ENV; }
+  };
+  const status = async (fn: () => Promise<any>) => { try { await fn(); return 200; } catch (e: any) { return [e?.getStatus?.(), String(e?.message).slice(0, 40)]; } };
+  await ds.query(`UPDATE assessment SET "reviewStatus" = 'draft' WHERE id = $1`, [supId]);
+  const sb0 = await supExport();
+  check('S1 нийлүүлэгчийн bundle: env=supplier; батлагдаагүй → 400', [sb0.source.env, (await status(() => svc.importBundle(sb0, 7)) as any)[0]], ['supplier', 400]);
+  await ds.query(`UPDATE assessment SET "reviewStatus" = 'approved', "supplierShare" = 30 WHERE id = $1`, [supId]);
+  const link = await svc.importBundle(await supExport(), 7);
+  const pid = link.id;
+  const mapN = async () => (await ds.query(`SELECT kind, count(*)::int n FROM assessment_transfer_map WHERE "assessmentId" = $1 GROUP BY kind ORDER BY kind`, [pid]))
+    .map((r: any) => `${r.kind}${r.n}`).join(' ');
+  check('S2 prod-д холбоостой (sourceAssessmentId) + мөрийн map; хувь хамт ирсэн',
+    [(await ds.query(`SELECT "sourceAssessmentId" s, "supplierShare" sh FROM assessment WHERE id = $1`, [pid]))[0], await mapN()],
+    [{ s: supId, sh: 30 }, 'a4 ac3 af2 m1 q3 qc2']);
+  const plain = JSON.parse(JSON.stringify(bundle));
+  check('S2b холбоосгүй bundle / өөр тестийнх → 400', [
+    (await status(() => svc.updateFromBundle(pid, plain, 7)) as any)[0],
+    (await status(async () => svc.updateFromBundle(res2.id, await supExport(), 7)) as any)[0],
+  ], [400, 400]);
+
+  // S3: хэн ч өгөөгүй → бүтнээр солино (асуулт нэмсэн ч), ID / үнэ / төлөв хэвээр, preview шалгалт устна
+  await ds.query(`UPDATE assessment SET price = 7777, status = 10 WHERE id = $1`, [pid]);
+  await ds.query(`INSERT INTO exam (code, "assessmentName", "assessmentId", "isPreview") VALUES ('pv1', 'x', $1, true)`, [pid]);
+  const supQc = (await ds.query(`SELECT id FROM "questionCategory" WHERE "assessmentId" = $1 ORDER BY "orderNumber" LIMIT 1`, [supId]))[0].id;
+  await ins(ds, QuestionEntity, { name: 'Асуулт 4 (шинэ)', type: 10, status: 10, orderNumber: 3, createdUser: 7, category: { id: supQc } });
+  await ds.query(`UPDATE question SET name = 'Асуулт 2 (засвар)' WHERE name = 'Асуулт 2' AND "categoryId" = $1`, [supQc]);
+  const r3 = await svc.updateFromBundle(pid, await supExport(), 7);
+  check('S3 replace: ID, үнэ, төлөв хэвээр; агуулга эхтэй ижил; preview устсан; map шинэчлэгдсэн', [
+    r3.mode, r3.id,
+    (await ds.query(`SELECT price, status FROM assessment WHERE id = $1`, [pid]))[0],
+    JSON.stringify(await fingerprint(ds, pid)) === JSON.stringify(await fingerprint(ds, supId)),
+    Number((await ds.query(`SELECT count(*) n FROM exam WHERE "assessmentId" = $1`, [pid]))[0].n),
+    await mapN(),
+  ], ['replace', pid, { price: 7777, status: 10 }, true, 0, 'a4 ac3 af2 m1 q4 qc2']);
+
+  // S4: тест өгсөн хүнтэй → зөвхөн текст + Studio загвар (question token prod-ын ID руу); асуултын ID хэвээр
+  await ds.query(`INSERT INTO exam (code, "assessmentName", "assessmentId", "isPreview") VALUES ('real1', 'x', $1, false)`, [pid]);
+  const qIds = async () => (await ds.query(`SELECT q.id FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE qc."assessmentId" = $1 ORDER BY q.id`, [pid])).map((r: any) => r.id);
+  const idsBefore = await qIds();
+  await ds.query(`UPDATE question SET name = 'Асуулт 3 (шинэ текст)' WHERE name = 'Асуулт 3' AND "categoryId" IN (SELECT id FROM "questionCategory" WHERE "assessmentId" = $1)`, [supId]);
+  await ds.query(`UPDATE "questionAnswer" SET value = 'Тийм ээ' WHERE value = 'Тийм' AND "questionId" IN (SELECT q.id FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE qc."assessmentId" = $1)`, [supId]);
+  await ds.query(`UPDATE pdf_template SET name = 'Загвар v2' WHERE "assessmentId" = $1`, [supId]);
+  const r4 = await svc.updateFromBundle(pid, await supExport(), 7);
+  const pq1 = (await ds.query(`SELECT q.id FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE qc."assessmentId" = $1 AND q.name LIKE 'Асуулт 1%'`, [pid]))[0].id;
+  const ptpl = await ds.getRepository(PdfTemplateEntity).findOne({ where: { assessmentId: pid } });
+  check('S4 text: 2 мөр шинэчлэгдсэн, асуултын ID хэвээр, агуулга эхтэй ижил, загвар шинэ + token prod ID', [
+    r4.mode, r4.exams, r4.texts, JSON.stringify(await qIds()) === JSON.stringify(idsBefore),
+    JSON.stringify(await fingerprint(ds, pid)) === JSON.stringify(await fingerprint(ds, supId)),
+    ptpl?.name, ptpl?.pages?.[0]?.blocks?.[0]?.content,
+  ], ['text', 1, 2, true, true, 'Загвар v2', `Оноо: {{question[${pq1}].point}}`]);
+
+  // S5: тест өгсөн хүнтэй үед оноо / асуулт нэмэх → 400, prod өөрчлөгдөөгүй
+  const fp5 = JSON.stringify(await fingerprint(ds, pid));
+  await ds.query(`UPDATE "questionAnswer" SET point = 5 WHERE value = 'Тийм ээ' AND "questionId" IN (SELECT q.id FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE qc."assessmentId" = $1)`, [supId]);
+  await ds.query(`UPDATE question SET name = 'Асуулт 1 — шинэ' WHERE name LIKE 'Асуулт 1%' AND "categoryId" = $1`, [supQc]);
+  let e5 = '';
+  try { await svc.updateFromBundle(pid, await supExport(), 7); } catch (e: any) { e5 = `${e?.getStatus?.()} ${e?.message}`; }
+  check('S5 тест өгсөн + оноо өөрчилсөн → 400 (questionAnswer.point), prod өөрчлөгдөөгүй (текст ч)', [
+    /^400 .*questionAnswer\.point/.test(e5), JSON.stringify(await fingerprint(ds, pid)) === fp5,
+  ], [true, true]);
+  if (!/^400/.test(e5)) say(e5);
+
   say(`ℹ️  import stats: ${JSON.stringify(res.stats)}`);
   await finish(ds)();
 })().catch(async (e) => {

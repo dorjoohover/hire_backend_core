@@ -36,7 +36,8 @@ export interface AssessmentBundle {
   format: typeof BUNDLE_FORMAT;
   version: number;
   exportedAt: string;
-  source: { assessmentId: number; name: string };
+  /** env 'supplier' = нийлүүлэгчийн орчноос (SUPPLIER_ENV) — prod-д холбоостой оруулж, дараа нь шинэчилж болно. */
+  source: { assessmentId: number; name: string; env?: 'supplier' };
   assessment: {
     fields: Fields;
     category: RefName | null;

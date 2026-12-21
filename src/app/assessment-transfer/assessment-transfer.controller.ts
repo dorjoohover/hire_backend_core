@@ -32,6 +32,14 @@ export class AssessmentTransferController {
     return this.transfer.exportBundle(id, { includeFiles: files !== '0' });
   }
 
+  @ApiOperation({ summary: 'Нийлүүлэгчийн орчны шинэ хувилбараар холбоостой prod тестийг шинэчлэх (ID хэвээр)' })
+  @ApiParam({ name: 'id' })
+  @Perm('tests.edit')
+  @Post(':id/update')
+  update(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+    return this.transfer.updateFromBundle(id, body, req?.user?.id);
+  }
+
   @ApiOperation({ summary: 'JSON bundle-ээс шинэ тест (Архив төлөвтэй) үүсгэх' })
   @Perm('tests.edit')
   @Post('import')

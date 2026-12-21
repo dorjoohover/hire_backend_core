@@ -405,8 +405,14 @@ export class PdfTemplateService {
     return await this.dao.create(dto);
   }
 
-  async findAll(assessmentTypeCode?: string, assessmentId?: number) {
-    return await this.dao.findAll(assessmentTypeCode, assessmentId);
+  /** ownerId (нийлүүлэгч) өгвөл зөвхөн түүний тестүүдийн загвар. */
+  async findAll(assessmentTypeCode?: string, assessmentId?: number, ownerId?: number) {
+    const list = await this.dao.findAll(assessmentTypeCode, assessmentId);
+    if (ownerId == null) return list;
+    const own = new Set<number>(
+      (await this.ds.query(`SELECT id FROM assessment WHERE "createdUser" = $1`, [ownerId])).map((r: any) => +r.id),
+    );
+    return list.filter((t: any) => own.has(+t.assessmentId));
   }
 
   async findOne(id: number) {

@@ -14,6 +14,7 @@ import {
   UseGuards,
   UploadedFile,
   BadRequestException,
+  Request,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -38,11 +39,15 @@ import { AiAgentGuard } from 'src/auth/guards/ai-agent/ai-agent.guard';
 import { TemplateTransferService } from './template-transfer.service';
 import { ADMINS } from 'src/auth/guards/role/role.decorator';
 import { Perm } from 'src/auth/guards/role/permissions';
+import { SupplierScope } from 'src/auth/guards/role/supplier-scope';
+import { Role } from 'src/auth/guards/role/role.enum';
 
 // Studio (PDF builder) загваруудыг хадгалах/ачаалах endpoint-ууд.
 // Frontend: studio/app/api/templates/route.ts, studio/app/api/templates/[id]/route.ts
 @Controller('pdf-template')
-// Studio-д зөвхөн admin / tester / super_admin нэвтэрдэг. @Public / AiAgentGuard-тай route-ууд хэвээр.
+// Studio-д admin / tester / super_admin нэвтэрдэг. @Public / AiAgentGuard-тай route-ууд хэвээр.
+// @SupplierScope: нийлүүлэгчийн орчинд (SUPPLIER_ENV) нийлүүлэгч зөвхөн өөрийн тестийн загвар дээр; icon засах /
+// устгах, Client тайлан нь admin-д л. Prod-д нийлүүлэгчийн тестийн загварыг admin ч засахгүй («Prod-д шинэчлэх»).
 @ADMINS()
 @Perm('tests.edit')
 @ApiBearerAuth('access-token')
@@ -57,11 +62,13 @@ export class PdfTemplateController {
   // ── Studio "Icon" сан ───────────────────────────────────────────────────────
   // Upload хийсэн icon-ууд бүх тест / загварт дахин ашиглагдана. Зураг өөрөө
   // GET image/:key-ээр (Studio <img>, hire_report PDF) уншигдана.
+  @SupplierScope('shared')
   @Get('icons')
   listIcons() {
     return this.iconDao.list();
   }
 
+  @SupplierScope('shared')
   @Post('icons')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
@@ -101,6 +108,7 @@ export class PdfTemplateController {
   // FileService-ийг ашиглана, гэхдээ давхарлахгүйн тулд түлхүүрт "pt_" угтвар
   // нэмнэ). Буцаах "key"-ийг доорх GET image/:key болон hire_report-ийн
   // dynamic-template.renderer.ts (эцсийн PDF зурах) хоёулаа ашиглана.
+  @SupplierScope('shared')
   @Post('upload-image')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
@@ -126,6 +134,7 @@ export class PdfTemplateController {
     return sendResolvedFile(this.fileService, key, res);
   }
 
+  @SupplierScope('template:body')
   @Post()
   create(@Body() dto: CreatePdfTemplateDto) {
     return this.service.create(dto);
@@ -136,6 +145,7 @@ export class PdfTemplateController {
   // өгвөл бодит) дата ашиглан шууд PDF болгож буцаана. core нь зөвхөн relay
   // (hire_report л жинхэнэ PDF зурна) — dto бүхэлдээ дамжуулагддаг тул
   // examCode нэмэлт кодгүйгээр л дамжина.
+  @SupplierScope('preview:body:read')
   @Post('preview')
   async preview(
     @Body() dto: { template: any; examCode?: string },
@@ -172,19 +182,23 @@ export class PdfTemplateController {
     }
   }
 
+  @SupplierScope('shared') // нийлүүлэгчид доор өөрийн тестүүдээр шүүнэ
   @Get()
   @ApiQuery({ name: 'type', required: false })
   @ApiQuery({ name: 'assessmentId', required: false })
   findAll(
     @Query('type') type?: string,
     @Query('assessmentId') assessmentId?: string,
+    @Request() req?: any,
   ) {
-    return this.service.findAll(type, assessmentId ? +assessmentId : undefined);
+    const owner = +req?.user?.role === Role.supplier ? +req.user.id : undefined;
+    return this.service.findAll(type, assessmentId ? +assessmentId : undefined, owner);
   }
 
   // ⚠ ':id' generic route-ийн ӨМНӨ байх ёстой (эс тэгвээс "categories" гэдэг
   // үгийг :id гэж уншина). AI Data tab-ийн "Асуултын/Хариултын ангилал"
   // сонголтод тухайн assessment дээр бодитоор байгаа ангиллуудыг буцаана.
+  @SupplierScope('assessment:query:read')
   @Get('categories')
   @ApiQuery({ name: 'assessmentId', required: true })
   getCategories(@Query('assessmentId') assessmentId: string) {
@@ -200,6 +214,7 @@ export class PdfTemplateController {
   // өгсөн бодит тестийн код мэдэгдэж байгаа, гэхдээ assessmentId шууд
   // мэдэгдэхгүй тохиолдолд ашиглана. ':assessmentId' (мөн доорх ':id')
   // generic route-уудын ӨМНӨ байх ёстой.
+  @SupplierScope('exam:param:read')
   @Get('ai-data/by-exam/:code')
   @ApiParam({ name: 'code' })
   getAiDataByExamCode(@Param('code') code: string) {
@@ -235,6 +250,7 @@ export class PdfTemplateController {
   // template ашиглаж байна / hardcoded '<type>' ашиглаж байна" гэсэн статус
   // харуулах, эсвэл дэмжлэгийн үед аль assessment template-гүй үлдсэнийг
   // шалгахад хэрэглэгдэнэ. ':id' generic route-ийн ӨМНӨ байх ёстой.
+  @SupplierScope('assessment:aparam:read')
   @Get('resolve/:assessmentId')
   @ApiParam({ name: 'assessmentId' })
   resolveRenderTarget(@Param('assessmentId') assessmentId: string) {
@@ -245,12 +261,14 @@ export class PdfTemplateController {
   // өөрөө нэрлэж үүсгэсэн key->утга map-уудын CRUD (жиш нь
   // "characterDescription": {d: "...", i: "...", ...}). ':assessmentId'/
   // ':id' generic route-уудын ӨМНӨ байх ёстой.
+  @SupplierScope('assessment:aparam:read')
   @Get('variables/:assessmentId')
   @ApiParam({ name: 'assessmentId' })
   getVariables(@Param('assessmentId') assessmentId: string) {
     return this.service.getVariables(+assessmentId);
   }
 
+  @SupplierScope('assessment:aparam')
   @Put('variables/:assessmentId/:key')
   @ApiParam({ name: 'assessmentId' })
   @ApiParam({ name: 'key' })
@@ -275,6 +293,7 @@ export class PdfTemplateController {
     );
   }
 
+  @SupplierScope('assessment:aparam')
   @Delete('variables/:assessmentId/:key')
   @ApiParam({ name: 'assessmentId' })
   @ApiParam({ name: 'key' })
@@ -285,12 +304,14 @@ export class PdfTemplateController {
     return this.service.deleteVariable(+assessmentId, key);
   }
 
+  @SupplierScope('assessment:aparam:read')
   @Get('ai-data/:assessmentId')
   @ApiParam({ name: 'assessmentId' })
   getAiData(@Param('assessmentId') assessmentId: string) {
     return this.service.getAiData(+assessmentId);
   }
 
+  @SupplierScope('assessment:aparam')
   @Put('ai-data/:assessmentId')
   @ApiParam({ name: 'assessmentId' })
   saveAiData(
@@ -316,6 +337,7 @@ export class PdfTemplateController {
   // test Studio → "JSON татах" → prod Studio → "JSON-оос оруулах" (тест сонгоно).
   // Асуултын ID-г гарын үсгээр (бүлэг + текст → текст → байрлал) хөрвүүлнэ,
   // хувьсагч (assessment_variable) ба Studio зургууд хамт зөөгдөнө.
+  @SupplierScope('template:param:read')
   @Get(':id/export')
   @ApiParam({ name: 'id' })
   @ApiQuery({ name: 'files', required: false })
@@ -323,17 +345,20 @@ export class PdfTemplateController {
     return this.transfer.exportTemplate(+id, { includeFiles: files !== '0' });
   }
 
+  @SupplierScope('template:body')
   @Post('import')
   importTemplate(@Body() body: { bundle: any; assessmentId: number; activate?: boolean; variables?: 'upsert' | 'missing' | 'none' }) {
     return this.transfer.importTemplate(body);
   }
 
+  @SupplierScope('template:param:read')
   @Get(':id')
   @ApiParam({ name: 'id' })
   findOne(@Param('id') id: string) {
     return this.service.findOne(+id);
   }
 
+  @SupplierScope('template:param')
   @Put(':id')
   @ApiParam({ name: 'id' })
   update(@Param('id') id: string, @Body() dto: UpdatePdfTemplateDto) {
@@ -342,6 +367,7 @@ export class PdfTemplateController {
 
   // Report generation-д ашиглах загварыг тэмдэглэнэ (тухайн assessment дээрх
   // бусад бүх загвар автоматаар idle болно).
+  @SupplierScope('template:param')
   @Patch(':id/activate')
   @ApiParam({ name: 'id' })
   activate(@Param('id') id: string) {
@@ -350,12 +376,14 @@ export class PdfTemplateController {
 
   // Идэвхгүй болгох — тухайн assessment дахин кодоор бичсэн (хуучин) тайлан
   // ашиглана.
+  @SupplierScope('template:param')
   @Patch(':id/deactivate')
   @ApiParam({ name: 'id' })
   deactivate(@Param('id') id: string) {
     return this.service.setInactive(+id);
   }
 
+  @SupplierScope('template:param')
   @Delete(':id')
   @ApiParam({ name: 'id' })
   remove(@Param('id') id: string) {

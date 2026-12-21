@@ -125,6 +125,9 @@ export class AssessmentEntity {
   /** Нийлүүлэгчид ногдох орлогын хувь (0–100). */
   @Column({ type: 'smallint', nullable: true })
   supplierShare?: number | null;
+  /** Нийлүүлэгчийн орчны эх тестийн id (prod-д оруулсан үед) — «Prod-д шинэчлэх»-ийн холбоос. */
+  @Column({ type: 'int', nullable: true })
+  sourceAssessmentId?: number | null;
   @ManyToOne(() => UserEntity, (user) => user.assessments)
   owner: UserEntity;
   @Column({ nullable: true })
