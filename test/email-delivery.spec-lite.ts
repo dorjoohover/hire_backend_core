@@ -11,6 +11,7 @@ import { createHmac } from 'crypto';
 import { EmailProcessor, isRetryable } from '../src/app/email/email.processor';
 import { mapResendEvent } from '../src/app/email_log/email_log.service';
 import { EmailController } from '../src/app/email/email.controller';
+import { EmailModule } from '../src/app/email/email.module';
 import { ResendService } from '../src/app/email/resend.service';
 import { EmailLogStatus as S } from '../src/base/constants';
 
@@ -96,6 +97,8 @@ const SMTP_421 = 'Data command failed: 421-4.3.0 Temporary System Problem. Try a
   check('W4 хуучин timestamp (replay) → 401', await call(sign(body, Math.floor(Date.now() / 1000) - 3600)), 401);
   check('W5 header-гүй → 401', await call({}), 401);
   check('W6 буруу хүсэлтүүд лог руу ороогүй', applied.length, 1);
+  // Controller module-д бүртгэгдээгүй бол route огт үүсэхгүй (test-д 404 өгч байсан, 12-24)
+  check('W7 EmailModule EmailController-ийг бүртгэсэн', (Reflect.getMetadata('controllers', EmailModule) ?? []).includes(EmailController), true);
 
   console.log(failed === 0 ? '\n✅ БҮГД АМЖИЛТТАЙ' : `\n❌ ${failed} тест унасан`);
   process.exit(failed === 0 ? 0 : 1);

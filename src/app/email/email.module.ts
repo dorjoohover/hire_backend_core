@@ -1,6 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { forwardRef, Module } from '@nestjs/common';
 import { EmailService } from './email.service';
+import { EmailController } from './email.controller';
 import { EmailProcessor } from './email.processor';
 import { EmailLogModule } from '../email_log/email_log.module';
 import { UserAnswerModule } from '../user.answer/user.answer.module';
@@ -25,6 +26,8 @@ import { workers } from 'src/base/core-role';
     UserAnswerModule,
     forwardRef(() => UserServiceModule),
   ],
+  // Resend webhook, admin «дахин илгээх» (email/send) — бүртгээгүй тул 404 өгч байсан (12-24).
+  controllers: [EmailController],
   providers: [EmailService, ...workers(EmailProcessor), ResendService],
   exports: [EmailService],
 })
