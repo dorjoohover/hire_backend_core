@@ -12,6 +12,15 @@ import { Request } from 'express';
 import { FileErrorLogService } from 'src/base/error-log.service';
 const logger = new AppLogger();
 
+/** HttpException → өөрийн код; body-parser (http-errors, expose=true) → 413 хэт том / 400 буруу JSON; бусад → 500. */
+export const httpStatusOf = (e: unknown): number => {
+  if (e instanceof HttpException) return e.getStatus();
+  const h = e as { status?: number; expose?: boolean };
+  return h?.expose && Number.isInteger(h.status)
+    ? h.status
+    : HttpStatus.INTERNAL_SERVER_ERROR;
+};
+
 @Catch(Error)
 export class AllExceptionsFilter implements ExceptionFilter {
   constructor(
@@ -28,13 +37,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       message = 'Internal server error';
       const request = ctx.getRequest<Request>();
       const clientIp = request.ip || '';
-      let status = 500;
+      const status = httpStatusOf(exception);
 
       console.log(exception.message)
-      if (exception instanceof HttpException) {
-        status = exception.getStatus();
-        message = exception.message as string;
-      } else if (exception instanceof Error) {
+      if (exception instanceof Error) {
         message = exception.message;
       }
         if (message != 'Forbidden resource' && status != 404 && status != 400) {
@@ -68,10 +74,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       console.log(error);
     }
 
-    const httpStatus =
-      exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+    const httpStatus = httpStatusOf(exception);
 
     const responseBody = {
       succeed: false,
