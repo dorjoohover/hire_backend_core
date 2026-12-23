@@ -7,7 +7,10 @@ export const SCHEDULE_QUEUE = 'message-schedule';
 
 /** Минут тутам товлосон урилга / сануулгын хугацаа болсныг илгээнэ (BullMQ job scheduler). */
 @Processor(SCHEDULE_QUEUE, { concurrency: 1 })
-export class MessageScheduleProcessor extends WorkerHost implements OnModuleInit {
+export class MessageScheduleProcessor
+  extends WorkerHost
+  implements OnModuleInit
+{
   private readonly log = new Logger('MessageSchedule');
 
   constructor(
@@ -23,7 +26,11 @@ export class MessageScheduleProcessor extends WorkerHost implements OnModuleInit
       await this.queue.upsertJobScheduler(
         'message-schedule',
         { every: 60_000 },
-        { name: 'tick', data: {}, opts: { removeOnComplete: true, removeOnFail: 50 } },
+        {
+          name: 'tick',
+          data: {},
+          opts: { removeOnComplete: true, removeOnFail: 50 },
+        },
       );
     } catch (e: any) {
       this.log.warn(`scheduler бүртгэж чадсангүй: ${e?.message ?? e}`);

@@ -1428,6 +1428,10 @@ export class UserServiceService extends BaseService {
     return this.dao.softDeleteExam(exam.id, exam.service?.id);
   }
 
+  public restoreExam(code: string) {
+    return this.dao.restoreExam(code);
+  }
+
   /** Service-ийн дуусгаагүй бүх шалгуулагчийн хугацааг нэг дор сунгана. Байгууллага зөвхөн өөрийн service-д. */
   public async extendExams(
     serviceId: number,

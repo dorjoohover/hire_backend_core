@@ -361,6 +361,15 @@ export class UserServiceController {
     return this.userServiceService.removeExam(code, { id: +user['id'], role: +user['role'] });
   }
 
+  /** №4: устгасан шалгалтыг сэргээх (admin). Эхлээгүй бол багцаас эрх дахин авна. */
+  @Roles(Role.admin, Role.super_admin)
+  @Perm('users.manage')
+  @Post('exam/:code/restore')
+  @ApiParam({ name: 'code' })
+  restoreExam(@Param('code') code: string) {
+    return this.userServiceService.restoreExam(code);
+  }
+
   /** №4: service-ийг шалгалтуудтай нь устгах — soft, мөнгө буцаахгүй. */
   @Roles(Role.organization, Role.admin, Role.super_admin)
   @Perm('users.manage')

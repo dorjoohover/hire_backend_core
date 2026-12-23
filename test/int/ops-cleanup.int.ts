@@ -70,8 +70,14 @@ const actor = { id: 1, email: 'super@hire.mn', ip: '127.0.0.1' };
     (777, 5000, 10, 2, 20, 9, 1, 'INV-REAL','2026-10-05 20:00'),
     (778, 0, 10, 1, 20, 9, 1, NULL,       '2026-10-05 20:00'),
     (601, 1, 25, 1, 20, 9, 1, 'loadtest_run1', '2026-10-05 20:00')`);
+  // exam огноог app шиг Node-ийн локал цагаар (TZ-гүй багана) — DB-ийн now() нь Node / DB TZ зөрөхөд хэдэн цагаар зөрнө.
+  const ago = (min: number) => {
+    const d = new Date(Date.now() - min * 60000);
+    const z = (v: number) => String(v).padStart(2, '0');
+    return `'${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}'`;
+  };
   const ex = (id: number, code: string, svcId: number | null, user: number | null, created: string, ended = true, preview = false) =>
-    `(${id}, '${code}', 'DISC', ${svcId ?? 'NULL'}, ${user ?? 'NULL'}, '${created}', now() - interval '1 hour', ${ended ? `now() - interval '50 minutes'` : 'NULL'}, ${preview})`;
+    `(${id}, '${code}', 'DISC', ${svcId ?? 'NULL'}, ${user ?? 'NULL'}, '${created}', ${ago(60)}, ${ended ? ago(50) : 'NULL'}, ${preview})`;
   await ds.query(`INSERT INTO exam (id, code, "assessmentName", "serviceId", "userId", "createdAt", "userStartDate", "userEndDate", "isPreview") VALUES
     ${[
       ex(2000, C(200), 501, null, '2026-09-01'),            // since-ээс өмнө → хүрэхгүй

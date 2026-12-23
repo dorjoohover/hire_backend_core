@@ -415,6 +415,21 @@ export class AssessmentService {
     return { month, revenue, amount, lines };
   }
 
+  /** Хаасан сарыг буцааж нээнэ (алдаатай хаасан бол) — дараа нь одоогийн хувиар бодогдоно. */
+  public async reopenSupplierMonth(supplierId: number, month: string) {
+    const rows = await this.dao.sql(
+      `WITH d AS (DELETE FROM supplier_month_close WHERE "supplierId" = $1 AND month = $2 RETURNING month) SELECT month FROM d`,
+      [supplierId, AssessmentService.month(month)],
+    );
+    if (!rows.length) {
+      throw new HttpException(
+        `${month} хаагдаагүй байна.`,
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return { month };
+  }
+
   public async addSupplierPayout(supplierId: number, body: { amount?: number; paidAt?: string; note?: string }, userId: number) {
     await this.assertSupplier(supplierId);
     const amount = Number(body?.amount);

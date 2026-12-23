@@ -40,6 +40,7 @@ class C {
   @Roles(Role.admin) @SupplierScope('assessment:query:read') list() {}
   @Roles(Role.admin) @SupplierScope('preview:body:read') preview() {}
   @Roles(Role.admin) @SupplierScope('exam:param:read') exam() {}
+  @Roles(Role.admin) @SupplierScope('formule:param:read') formule() {}
 }
 
 (async () => {
@@ -151,6 +152,13 @@ class C {
     await run('exam', { params: { code: 'o2' } }),
   ], [200, 200, 200, 200, 200, 200, 200, 200, 403, 403, 403, 403, 403, 403]);
 
+  await ds.query(`UPDATE assessment SET formule = CASE id WHEN 1 THEN 61 WHEN 2 THEN 62 END WHERE id IN (1, 2)`);
+  check('P8b томьёо: өөрийн тестийнх унших 200, бусдынх / холбогдоогүй 403', [
+    await run('formule', { params: { id: '61' } }),
+    await run('formule', { params: { id: '62' } }),
+    await run('formule', { params: { id: '63' } }),
+  ], [200, 403, 403]);
+
   delete process.env.SUPPLIER_ENV; // P9: prod
   await ds.query(`UPDATE assessment SET "sourceAssessmentId" = 77 WHERE id = 2`);
   const admin = { id: 1, role: 40, app: 'admin' };
@@ -164,6 +172,14 @@ class C {
     await run('read', { params: { id: '2' } }, admin),
     await run('question', { params: { id: '101' } }, admin),
   ], [403, 200, 403, 403, 403, 200, 200, 200]);
+
+  const patch = (id: string, body: any) => run('assessment', { params: { id }, body, method: 'PATCH' } as any, admin);
+  check('P9b prod PATCH холбоостой тест: томьёо / тайлан 403; үнэ, төлөв, нэр 200; холбоосгүй тестэд томьёо 200', [
+    await patch('2', { formule: 5 }),
+    await patch('2', { report: 10, price: 1000 }),
+    await patch('2', { price: 1000, status: 20, name: 'x', supplierShare: 30 }),
+    await patch('1', { formule: 5 }),
+  ], [403, 403, 200, 200]);
 
   for (const q of PERF_BOOTSTRAP_STATEMENTS.filter((q) => /supplier_(month_close|payout)/.test(q))) await ds.query(q);
   // P10: 2025-03 (УБ) — 03-31 17:00 UTC = 04-01 01:00 УБ тул 4-р сард
@@ -191,6 +207,14 @@ class C {
     { earned: 15000, paid: 10000, due: 5000 }, 0,
     409, 400, 400, 404, 400, 404,
   ]);
+
+  check('P11 хаасан сарыг дахин нээх → урьдчилсан (одоогийн 50%), дахин нээх 404, дахин хаана', [
+    await svc.reopenSupplierMonth(7, '2025-03'),
+    (await svc.supplierLedger(7, '2025-03')).closed,
+    (await svc.supplierLedger(7, '2025-03')).total,
+    await st(() => svc.reopenSupplierMonth(7, '2025-03')),
+    (await svc.closeSupplierMonth(7, '2025-03', 1)).amount,
+  ], [{ month: '2025-03' }, null, { revenue: 50000, amount: 25000 }, 404, 25000]);
 
   await finish(ds)();
 })().catch((e) => {

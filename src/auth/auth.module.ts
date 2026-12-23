@@ -13,7 +13,7 @@ import { UserModule } from 'src/app/user/user.module';
 
     JwtModule.register({
       secret: jwtConstants.secret,
-      signOptions: { expiresIn: '30d' },
+      signOptions: { expiresIn: '7d' }, // нэвтрэх токен (v1.5.0 №11: 30 → 7 хоног)
     }),
   ],
   providers: [AuthService, JwtStrategy],

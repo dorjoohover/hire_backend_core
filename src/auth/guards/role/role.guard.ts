@@ -73,7 +73,13 @@ export class RolesGuard implements CanActivate {
       if (this.ds) return assertSupplierScope(this.ds, kind, request).then(() => true);
     }
     // Prod: нийлүүлэгчийн орчноос ирсэн тестийн агуулгыг admin ч энд засахгүй («Prod-д шинэчлэх»-ээр л).
-    if (kind && this.ds && !isSupplierEnv() && Admins.includes(+userRole) && isContentWrite(kind)) {
+    if (
+      kind &&
+      this.ds &&
+      !isSupplierEnv() &&
+      Admins.includes(+userRole) &&
+      isContentWrite(kind, request)
+    ) {
       return assertNotLinked(this.ds, kind, request).then(() => this.byRole(context, user));
     }
     return this.byRole(context, user);

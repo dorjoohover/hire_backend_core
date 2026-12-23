@@ -36,6 +36,7 @@ async function bootstrap() {
   http.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 1));
   http.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     next();
@@ -46,16 +47,22 @@ async function bootstrap() {
 
   // app.useGlobalGuards(new JwtAuthGuard());
 
+  // Тест / загвар шилжүүлэх JSON (зурагтай) том ирдэг — зөвхөн эдгээрт 100mb, бусад нь 10mb.
+  // body-parser нэгэнт уншсан body-г дахин уншихгүй тул дарааллаар нь.
+  app.use(
+    ['/api/v1/assessment-transfer', '/api/v1/pdf-template/import'],
+    json({ limit: '100mb' }),
+  );
   app.use(
     json({
-      limit: '100mb',
+      limit: '10mb',
       // Webhook-ийн гарын үсэг түүхий body дээр шалгагдана (email.controller.ts).
       verify: (req: any, _res, buf) => {
         if (req.url?.includes('/webhook/')) req.rawBody = buf;
       },
     }),
   );
-  app.use(urlencoded({ extended: true, limit: '100mb' }));
+  app.use(urlencoded({ extended: true, limit: '10mb' }));
   app.useGlobalPipes(
     new ValidationPipe({
       exceptionFactory: (validationErrors: ValidationError[] = []) => {

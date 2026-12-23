@@ -66,9 +66,11 @@ export class OpsService {
 
   async latestLog(code: string) {
     const rows = await this.ds.query(
-      `SELECT id, code, status, progress, role, error, "createdAt", "updatedAt"
+      // fresh — DB дээр (hire_report "updatedAt"-ийг DB now()-оор бичдэг; Node / DB TZ зөрж болно).
+      `SELECT id, code, status, progress, role, error, "createdAt", "updatedAt",
+              "updatedAt" > now() - $2::int * interval '1 millisecond' AS fresh
        FROM report_logs WHERE code = $1 ORDER BY "updatedAt" DESC LIMIT 1`,
-      [code],
+      [code, OPS_STALE_MS],
     );
     return rows[0] ?? null;
   }
@@ -182,9 +184,7 @@ export class OpsService {
         `retry зөвхөн FAILED тайланд (одоо: ${log?.status ?? 'мөр байхгүй'}). Дахин үүсгэх бол regenerate / recalculate`,
       );
     }
-    const fresh =
-      log && Date.now() - new Date(log.updatedAt).getTime() < OPS_STALE_MS;
-    if (log && INFLIGHT.includes(log.status) && fresh) {
+    if (log && INFLIGHT.includes(log.status) && log.fresh) {
       throw new ConflictException(
         `Тайлан одоо боловсруулагдаж байна (${log.status}); дууссаны дараа дахин оролдоно уу`,
       );

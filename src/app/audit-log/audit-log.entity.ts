@@ -1,4 +1,9 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 
 /** v1.5.0: admin / tester / super admin-ийн үйлдлүүд (audit.interceptor.ts). DDL: perf-bootstrap. */
 @Entity('audit_log')

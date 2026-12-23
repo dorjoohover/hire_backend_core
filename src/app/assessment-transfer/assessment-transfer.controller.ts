@@ -21,7 +21,9 @@ import { Perm } from 'src/auth/guards/role/permissions';
 export class AssessmentTransferController {
   constructor(private readonly transfer: AssessmentTransferService) {}
 
-  @ApiOperation({ summary: 'Тестийг бүх агуулга, зурагтай нь JSON bundle болгож татах' })
+  @ApiOperation({
+    summary: 'Тестийг бүх агуулга, зурагтай нь JSON bundle болгож татах',
+  })
   @ApiParam({ name: 'id' })
   @Perm('tests.edit')
   @Get(':id/export')
@@ -32,15 +34,24 @@ export class AssessmentTransferController {
     return this.transfer.exportBundle(id, { includeFiles: files !== '0' });
   }
 
-  @ApiOperation({ summary: 'Нийлүүлэгчийн орчны шинэ хувилбараар холбоостой prod тестийг шинэчлэх (ID хэвээр)' })
+  @ApiOperation({
+    summary:
+      'Нийлүүлэгчийн орчны шинэ хувилбараар холбоостой prod тестийг шинэчлэх (ID хэвээр)',
+  })
   @ApiParam({ name: 'id' })
   @Perm('tests.edit')
   @Post(':id/update')
-  update(@Param('id', ParseIntPipe) id: number, @Body() body: any, @Req() req: any) {
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: any,
+    @Req() req: any,
+  ) {
     return this.transfer.updateFromBundle(id, body, req?.user?.id);
   }
 
-  @ApiOperation({ summary: 'JSON bundle-ээс шинэ тест (Архив төлөвтэй) үүсгэх' })
+  @ApiOperation({
+    summary: 'JSON bundle-ээс шинэ тест (Архив төлөвтэй) үүсгэх',
+  })
   @Perm('tests.edit')
   @Post('import')
   import(@Body() body: any, @Req() req: any) {

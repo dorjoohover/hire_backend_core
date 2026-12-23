@@ -90,7 +90,10 @@ export class RateLimitGuard implements CanActivate {
     let over: boolean | null;
     try {
       const r = client();
-      over = r && r.status === 'ready' ? await hit(o.name, id, o.limit, o.windowSec, r) : null;
+      over =
+        r && r.status === 'ready'
+          ? await hit(o.name, id, o.limit, o.windowSec, r)
+          : null;
     } catch (e: any) {
       over = null;
       if (Date.now() - RateLimitGuard.lastWarn > 60_000) {

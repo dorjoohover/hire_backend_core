@@ -406,6 +406,47 @@ export class UserServiceDao {
       return { deleted: true, seatReturned };
     });
 
+  /**
+   * №4: устгасан шалгалтыг сэргээнэ. Эхлээгүй (устгахад суудал буцсан) бол суудлыг дахин авна — багцын
+   * эрх дууссан бол 409. Багц бүхэлдээ устгагдсан бол 409 (багцыг SQL-ээр сэргээнэ).
+   */
+  restoreExam = (code: string) =>
+    this.dataSource.transaction(async (m) => {
+      const [e] = await m.query(
+        `SELECT e.id, e."serviceId", e."userStartDate", s."deletedAt" AS "serviceDeletedAt"
+           FROM exam e LEFT JOIN "userService" s ON s.id = e."serviceId"
+          WHERE e.code::text = $1 AND e."deletedAt" IS NOT NULL FOR UPDATE OF e`,
+        [String(code)],
+      );
+      if (!e) {
+        throw new HttpException(
+          'Устгасан шалгалт олдсонгүй.',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (e.serviceDeletedAt) {
+        throw new HttpException(
+          'Багц бүхэлдээ устгагдсан тул энэ шалгалтыг дангаар нь сэргээхгүй.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      const seatTaken = !!e.serviceId && e.userStartDate == null;
+      if (seatTaken) {
+        const [, n] = await m.query(
+          `UPDATE "userService" SET "usedUserCount" = "usedUserCount" + 1 WHERE id = $1 AND "usedUserCount" < count`,
+          [e.serviceId],
+        );
+        if (!n) {
+          throw new HttpException(
+            'Багцын эрх дууссан тул сэргээх боломжгүй.',
+            HttpStatus.CONFLICT,
+          );
+        }
+      }
+      await m.query(`UPDATE exam SET "deletedAt" = NULL WHERE id = $1`, [e.id]);
+      return { restored: true, seatTaken };
+    });
+
   /** Нийт шалгуулагчдын тоог тусад нь авах (applicants tab) */
   countApplicantsByUser = async (userId: number) => {
     const result = await this.dataSource.query(

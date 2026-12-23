@@ -3,6 +3,7 @@
  *  S1 DDL давтан аюулгүй · S2 бусдын шалгалт → 403 · S3 эхлээгүй → эрх буцна, дахин → 404
  *  S4 дууссан → эрх буцахгүй · S5 кодоор хайлт, жагсаалтын тоо устгасныг харахгүй
  *  S6 service → шалгалтуудтай нь, хожуу QPay төлбөр олдоно · S7 admin бусдын service-ийг устгана
+ *  S8 сэргээх: эхлээгүй → эрх дахин авна, эрх дууссан / багц устгасан → 409
  *
  *   docker compose -f docker-compose.test.yml up -d && node test/run-tests.js int soft-delete
  */
@@ -65,6 +66,17 @@ const status = async (fn: () => any) => {
   check('S7 байгууллага бусдынхыг → 403, admin → устгана', [
     await status(() => svc.removeService(800, orgA)), await svc.removeService(800, { id: 1, role: 40 }),
   ], [403, { deleted: true, exams: 1 }]);
+
+  await ds.query(`INSERT INTO "userService" (id, price, count, "usedUserCount", status, "userId", "assessmentId") VALUES (900, 0, 1, 0, 20, 9, 1)`);
+  await ds.query(`INSERT INTO exam (id, code, "assessmentName", "serviceId", "userStartDate", "userEndDate", "deletedAt") VALUES
+    (5, 'C-NEW', 'DISC', 900, NULL, NULL, now()), (6, 'C-NEW2', 'DISC', 900, NULL, NULL, now()),
+    (7, 'C-DONE', 'DISC', 900, '2026-11-02', '2026-11-02', now())`);
+  check('S8 сэргээх: эхлээгүй → эрх авна (0→1), эрх дууссан → 409, дууссан → эрх авахгүй, дахин → 404, багц устгасан → 409', [
+    await svc.restoreExam('C-NEW'), await used(900), await status(() => svc.restoreExam('C-NEW2')),
+    await svc.restoreExam('C-DONE'), await used(900),
+    await status(() => svc.restoreExam('C-NEW')), await status(() => svc.restoreExam('A-RUN')),
+    (await examDao.findByCode('C-NEW'))?.code,
+  ], [{ restored: true, seatTaken: true }, 1, 409, { restored: true, seatTaken: false }, 1, 404, 409, 'C-NEW']);
 
   await finish(ds)();
 })().catch((e) => {

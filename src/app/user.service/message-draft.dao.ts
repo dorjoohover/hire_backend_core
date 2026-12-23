@@ -10,15 +10,17 @@ export class MessageDraftDao {
     this._db = this.dataSource.getRepository(MessageDraftEntity);
   }
 
-  findAll = () =>
-    this._db.find({ order: { type: 'ASC', updatedAt: 'DESC' } });
+  findAll = () => this._db.find({ order: { type: 'ASC', updatedAt: 'DESC' } });
 
   findOne = (id: number) => this._db.findOneBy({ id });
 
   /** { inviteEmail: draft, ... } — type бүрийн идэвхтэй драфт. */
   getActive = async (): Promise<Record<string, MessageDraftEntity>> =>
     Object.fromEntries(
-      (await this._db.find({ where: { active: true } })).map((d) => [d.type, d]),
+      (await this._db.find({ where: { active: true } })).map((d) => [
+        d.type,
+        d,
+      ]),
     );
 
   /** Идэвхтэй болгоход тухайн type-ийн бусдыг унтраана (нэг transaction). */

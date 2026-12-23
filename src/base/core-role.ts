@@ -4,7 +4,9 @@
  * олшруулна. worker: worker-ууд ажиллана (HTTP асна, гэхдээ Traefik руу холбохгүй). Queue-д job нэмэх нь
  * бүх role-д ажиллана.
  */
-export const coreRole = () => (process.env.CORE_ROLE || 'all').trim().toLowerCase();
+export const coreRole = () =>
+  (process.env.CORE_ROLE || 'all').trim().toLowerCase();
 
 /** Worker provider-уудыг зөвхөн api биш үед бүртгэнэ. */
-export const workers = <T>(...providers: T[]): T[] => (coreRole() === 'api' ? [] : providers);
+export const workers = <T>(...providers: T[]): T[] =>
+  coreRole() === 'api' ? [] : providers;

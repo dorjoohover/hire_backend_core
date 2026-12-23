@@ -11,7 +11,14 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ApiExcludeEndpoint, ApiOperation, ApiProperty, ApiQuery, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import {
+  ApiExcludeEndpoint,
+  ApiOperation,
+  ApiProperty,
+  ApiQuery,
+  ApiSecurity,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
 import { ReportPdfService } from '../exam/report-pdf.service';
@@ -28,18 +35,28 @@ class InvitePerson {
   lastname?: string;
   @ApiProperty({ required: false, example: '99112233' })
   phone?: string;
-  @ApiProperty({ required: false, default: true, description: 'Шалгуулагч өөрийн үр дүнг харах эсэх' })
+  @ApiProperty({
+    required: false,
+    default: true,
+    description: 'Шалгуулагч өөрийн үр дүнг харах эсэх',
+  })
   visible?: boolean;
 }
 
 class InviteDto {
   @ApiProperty({ description: 'GET /account → services[].id' })
   serviceId: number;
-  @ApiProperty({ type: [InvitePerson], description: `1-${MAX_INVITES} хүн; хүн бүрт 1 эрх зарцуулна` })
+  @ApiProperty({
+    type: [InvitePerson],
+    description: `1-${MAX_INVITES} хүн; хүн бүрт 1 эрх зарцуулна`,
+  })
   people: InvitePerson[];
   @ApiProperty({ required: false, description: 'Утас руу SMS давхар илгээх' })
   sms?: boolean;
-  @ApiProperty({ required: false, description: 'И-мэйл илгээхгүй (кодыг өөрсдөө түгээнэ)' })
+  @ApiProperty({
+    required: false,
+    description: 'И-мэйл илгээхгүй (кодыг өөрсдөө түгээнэ)',
+  })
   noEmail?: boolean;
   @ApiProperty({ required: false, example: '2026-12-10T00:00:00Z' })
   startDate?: string;
@@ -51,9 +68,14 @@ const LIST_QUERIES = [
   ApiQuery({ name: 'serviceId', required: false }),
   ApiQuery({ name: 'since', required: false, description: 'ISO огноо' }),
   ApiQuery({ name: 'page', required: false }),
-  ApiQuery({ name: 'limit', required: false, description: '1-200, анхдагч 50' }),
+  ApiQuery({
+    name: 'limit',
+    required: false,
+    description: '1-200, анхдагч 50',
+  }),
 ];
-const listQueries = (): MethodDecorator => (t, k, d) => LIST_QUERIES.forEach((q) => q(t, k, d));
+const listQueries = (): MethodDecorator => (t, k, d) =>
+  LIST_QUERIES.forEach((q) => q(t, k, d));
 
 /**
  * v1.5.0 №13: байгууллагын API — гарын авлага docs/org-api.md, Swagger /docs/org-api.
@@ -72,7 +94,9 @@ export class OrgApiController {
   ) {}
 
   @ApiScope('account.read')
-  @ApiOperation({ summary: 'Байгууллага, худалдан авсан тестүүд, үлдэгдэл эрх' })
+  @ApiOperation({
+    summary: 'Байгууллага, худалдан авсан тестүүд, үлдэгдэл эрх',
+  })
   @Get('account')
   account(@Request() { user }) {
     return this.service.account(user);
@@ -81,18 +105,30 @@ export class OrgApiController {
   @ApiScope('exams.read')
   @ApiOperation({ summary: 'Шалгалтын жагсаалт (шинэ нь эхэнд)' })
   @listQueries()
-  @ApiQuery({ name: 'status', required: false, description: 'notStarted,started,completed,expired (таслалаар)' })
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    description: 'notStarted,started,completed,expired (таслалаар)',
+  })
   @Get('exams')
   exams(@Request() { user }, @Query() q: any) {
     return this.service.exams(user, q);
   }
 
   @ApiScope('results.read')
-  @ApiOperation({ summary: 'Дууссан шалгалтуудын үр дүн (дууссан огноогоор өсөх) — синк хийхэд' })
+  @ApiOperation({
+    summary:
+      'Дууссан шалгалтуудын үр дүн (дууссан огноогоор өсөх) — синк хийхэд',
+  })
   @listQueries()
   @Get('results')
   results(@Request() { user }, @Query() q: any) {
-    return this.service.results(user, { serviceId: q.serviceId, since: q.since, page: q.page, limit: q.limit });
+    return this.service.results(user, {
+      serviceId: q.serviceId,
+      since: q.since,
+      page: q.page,
+      limit: q.limit,
+    });
   }
 
   /** Hire-ийн байгууллагууд + results-аар гарах дууссан шалгалтын тоо — зөвхөн Hire Client (X-Client-Key); байгууллагын гарын авлагад гаргахгүй. */
@@ -127,9 +163,15 @@ export class OrgApiController {
   }
 
   @ApiScope('reports.read')
-  @ApiOperation({ summary: 'Тайлангийн PDF (бэлэн биш бол 202 — хэдэн секундийн дараа дахин)' })
+  @ApiOperation({
+    summary: 'Тайлангийн PDF (бэлэн биш бол 202 — хэдэн секундийн дараа дахин)',
+  })
   @Get('exams/:code/pdf')
-  async report(@Request() { user }, @Param('code') code: string, @Res() res: Response) {
+  async report(
+    @Request() { user },
+    @Param('code') code: string,
+    @Res() res: Response,
+  ) {
     await this.service.assertOwnsExam(user, code);
     return this.pdf.stream(code, user, res);
   }

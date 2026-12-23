@@ -8,7 +8,11 @@ import { AssessmentTransferService } from './assessment-transfer.service';
 // QuestionModule ("Хувилах") үүнийг циклгүйгээр import хийнэ.
 @Module({
   controllers: [AssessmentTransferController],
-  providers: [AssessmentTransferService, FileService, QuestionAnswerViewService],
+  providers: [
+    AssessmentTransferService,
+    FileService,
+    QuestionAnswerViewService,
+  ],
   exports: [AssessmentTransferService],
 })
 export class AssessmentTransferModule {}

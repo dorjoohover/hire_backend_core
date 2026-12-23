@@ -271,6 +271,23 @@ async function viewVsTable(ds: DataSource, id: number) {
   ], [true, true]);
   if (!/^400/.test(e5)) say(e5);
 
+  // S6: тест өгсөн хүнтэй — хугацаа (тохиргоо) + текст хувьсагч шинэчлэгдэнэ; томьёо хувьсагч өөрчилбөл → 400
+  const inSup = `"questionId" IN (SELECT q.id FROM question q JOIN "questionCategory" qc ON qc.id = q."categoryId" WHERE qc."assessmentId" = $1)`;
+  const [{ p: p0 }] = await ds.query(`SELECT point p FROM "questionAnswer" WHERE value = 'Тийм ээ' AND ${inSup} LIMIT 1`, [pid]);
+  await ds.query(`UPDATE "questionAnswer" SET point = $2 WHERE value = 'Тийм ээ' AND ${inSup}`, [supId, p0]);
+  await ds.query(`UPDATE assessment SET duration = 45 WHERE id = $1`, [supId]);
+  await ins(ds, AssessmentVariableEntity, { assessmentId: supId, key: 'lvl', kind: 'map', entries: { d: 'шинэ текст' } });
+  const r6 = await svc.updateFromBundle(pid, await supExport(), 7);
+  check('S6 тест өгсөн: хугацаа + текст хувьсагч шинэчлэгдэнэ', [
+    r6.mode, (await ds.query(`SELECT duration d FROM assessment WHERE id = $1`, [pid]))[0].d,
+    (await ds.query(`SELECT key FROM assessment_variable WHERE "assessmentId" = $1 ORDER BY key`, [pid])).map((r: any) => r.key),
+  ], ['text', 45, ['lvl', 'total']]);
+  await ds.query(`UPDATE assessment_variable SET rules = jsonb_set(rules, '{decimals}', '2') WHERE "assessmentId" = $1 AND key = 'total'`, [supId]);
+  let e6 = '';
+  try { await svc.updateFromBundle(pid, await supExport(), 7); } catch (e: any) { e6 = `${e?.getStatus?.()} ${e?.message}`; }
+  check('S6b тест өгсөн + томьёо хувьсагч өөрчилсөн → 400', /^400 .*assessment_variable/.test(e6), true);
+  if (!/^400/.test(e6)) say(e6);
+
   say(`ℹ️  import stats: ${JSON.stringify(res.stats)}`);
   await finish(ds)();
 })().catch(async (e) => {

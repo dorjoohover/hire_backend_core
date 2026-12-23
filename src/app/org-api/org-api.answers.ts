@@ -3,7 +3,8 @@
  * Багана = асуулт; матриц ба олон сонголттой оноо (type 50/70) асуултын мөр бүр тусдаа багана.
  * Утга: оноотой хариулт → оноо (reverse/negative тооцсон), оноогүй → хариултын текст; олон сонголт "; "-ээр.
  */
-const clean = (x: string) => `trim(regexp_replace(replace(${x}, '&nbsp;', ' '), '<[^>]*>', '', 'g'))`;
+const clean = (x: string) =>
+  `trim(regexp_replace(replace(${x}, '&nbsp;', ' '), '<[^>]*>', '', 'g'))`;
 
 /** $1 = шалгалтын id-ууд (байгууллагынх гэж шалгасан). Мөр = (шалгалт, асуулт, матрицын мөр). */
 export const ANSWERS_SQL = `
@@ -40,13 +41,30 @@ SELECT exam, q, CASE WHEN split THEN qa_id END AS r, min(c_ord) AS c_ord, min(q_
   FROM a GROUP BY 1, 2, 3`;
 
 export type AnswerCell = {
-  exam: number; q: number; r: number | null; c_ord: number | null; q_ord: number | null; r_ord: number | null
-  q_name: string | null; r_name: string | null; v: string | null
+  exam: number;
+  q: number;
+  r: number | null;
+  c_ord: number | null;
+  q_ord: number | null;
+  r_ord: number | null;
+  q_name: string | null;
+  r_name: string | null;
+  v: string | null;
 };
 
 // null-ийг сүүлд (asc), эсвэл эхэнд (first)
 const by = (a: number | null, b: number | null, nullsFirst = false) =>
-  a == null || b == null ? (a == null ? (b == null ? 0 : nullsFirst ? -1 : 1) : nullsFirst ? 1 : -1) : Number(a) - Number(b);
+  a == null || b == null
+    ? a == null
+      ? b == null
+        ? 0
+        : nullsFirst
+          ? -1
+          : 1
+      : nullsFirst
+        ? 1
+        : -1
+    : Number(a) - Number(b);
 
 /** Мөрүүдийг хүснэгт болгоно: баганын нэр ("3. Асуулт", "4.2. Асуулт — мөр") ба шалгалт бүрийн хариултын массив. */
 export function pivotAnswers(cells: AnswerCell[]) {
@@ -58,15 +76,31 @@ export function pivotAnswers(cells: AnswerCell[]) {
     if (!byExam.has(Number(c.exam))) byExam.set(Number(c.exam), new Map());
     byExam.get(Number(c.exam))!.set(key, c.v);
   }
-  const ordered = [...cols.entries()].sort(([, a], [, b]) =>
-    by(a.c_ord, b.c_ord) || by(a.q_ord, b.q_ord) || a.q - b.q || by(a.r_ord, b.r_ord, true) || by(a.r, b.r, true));
-  let qn = 0, sub = 0, prev: number | null = null;
+  const ordered = [...cols.entries()].sort(
+    ([, a], [, b]) =>
+      by(a.c_ord, b.c_ord) ||
+      by(a.q_ord, b.q_ord) ||
+      a.q - b.q ||
+      by(a.r_ord, b.r_ord, true) ||
+      by(a.r, b.r, true),
+  );
+  let qn = 0,
+    sub = 0,
+    prev: number | null = null;
   const columns = ordered.map(([, c]) => {
-    if (c.q !== prev) { qn++; sub = 0; prev = c.q; }
+    if (c.q !== prev) {
+      qn++;
+      sub = 0;
+      prev = c.q;
+    }
     if (c.r == null) return `${qn}. ${c.q_name ?? ''}`.trim();
     sub++;
     return `${qn}.${sub}. ${[c.q_name, c.r_name].filter(Boolean).join(' — ')}`.trim();
   });
   const keys = ordered.map(([k]) => k);
-  return { columns, answersOf: (exam: number) => keys.map((k) => byExam.get(Number(exam))?.get(k) ?? null) };
+  return {
+    columns,
+    answersOf: (exam: number) =>
+      keys.map((k) => byExam.get(Number(exam))?.get(k) ?? null),
+  };
 }

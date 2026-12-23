@@ -1,4 +1,9 @@
-import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 
 /** v1.5.0 №13: байгууллагын API түлхүүр. Нууц хэсэг хадгалагдахгүй — sha256 л. DDL: perf-bootstrap. */
 @Entity('org_api_keys')

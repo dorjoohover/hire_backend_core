@@ -9,6 +9,7 @@ import { DataSource, EntityManager, EntityTarget, In } from 'typeorm';
 import * as mime from 'mime-types';
 import { AssessmentEntity } from '../assessment/entities/assessment.entity';
 import { Role } from 'src/auth/guards/role/role.enum';
+import { PROD_OWNED } from 'src/auth/guards/role/supplier-scope';
 import { LevelEntity } from '../assessment/entities/assessment.level.entity';
 import { AssessmentFormulaEntity } from '../assessment/entities/assessment.formule.entity';
 import { AssessmentCategoryEntity } from '../assessment.category/entities/assessment.category.entity';
@@ -52,16 +53,53 @@ export interface ImportResult {
 }
 
 // Эх орчны хэрэглэгч / огноо — шинэ орчинд утгагүй тул bundle-д оруулахгүй.
-const SKIP_FIELDS = new Set(['createdUser', 'updatedUser', 'createdAt', 'updatedAt', 'sourceAssessmentId']);
+const SKIP_FIELDS = new Set([
+  'createdUser',
+  'updatedUser',
+  'createdAt',
+  'updatedAt',
+  'sourceAssessmentId',
+]);
 const INSERT_CHUNK = 200;
 
 /** bundle ref → энэ орчны id (assessment_transfer_map.kind). */
-type TransferMaps = Record<'ac' | 'qc' | 'q' | 'a' | 'm' | 'af', Map<number, number>>;
-const emptyMaps = (): TransferMaps => ({ ac: new Map(), qc: new Map(), q: new Map(), a: new Map(), m: new Map(), af: new Map() });
+type TransferMaps = Record<
+  'ac' | 'qc' | 'q' | 'a' | 'm' | 'af',
+  Map<number, number>
+>;
+const emptyMaps = (): TransferMaps => ({
+  ac: new Map(),
+  qc: new Map(),
+  q: new Map(),
+  a: new Map(),
+  m: new Map(),
+  af: new Map(),
+});
 
-/** «Prod-д шинэчлэх»: тест өгсөн хүнтэй үед зөвхөн эдгээр (харагдах текст / зураг) өөрчлөгдөж болно. */
+/**
+ * «Prod-д шинэчлэх»: тест өгсөн хүнтэй үед зөвхөн эдгээр (харагдах текст / зураг, тестийн хүргэлтийн тохиргоо —
+ * хугацаа, холих, хуудаслалт; өмнөх үр дүнд нөлөөлөхгүй) өөрчлөгдөж болно.
+ */
 const TEXT_FIELDS: Record<string, string[]> = {
-  assessment: ['name', 'description', 'usage', 'measure', 'advice', 'icons', 'exampleReport', 'author'],
+  assessment: [
+    'name',
+    'description',
+    'usage',
+    'measure',
+    'advice',
+    'icons',
+    'exampleReport',
+    'author',
+    'timeout',
+    'duration',
+    'questionShuffle',
+    'categoryShuffle',
+    'answerShuffle',
+    'page',
+    'showResultOnComplete',
+    'showFeedback',
+    'blockNavigation',
+  ],
   questionAnswerCategory: ['name', 'description'],
   questionCategory: ['name', 'value', 'url'],
   question: ['name', 'file', 'slider'],
@@ -69,21 +107,31 @@ const TEXT_FIELDS: Record<string, string[]> = {
   questionAnswerMatrix: ['value'],
 };
 /** Prod-д admin тохируулдаг талбар — шинэчлэхэд хөндөхгүй. */
-const PROD_OWNED = ['price', 'status', 'reviewStatus', 'reviewNote', 'supplierShare', 'reportPrice', 'reportFreeViews', 'reportPdfPaid'];
 
 function assertApproved(b: AssessmentBundle) {
   if (b.assessment.fields?.reviewStatus !== 'approved') {
-    throw new BadRequestException('Нийлүүлэгчийн орчинд батлагдаагүй тест — эхлээд хянаж батална уу.');
+    throw new BadRequestException(
+      'Нийлүүлэгчийн орчинд батлагдаагүй тест — эхлээд хянаж батална уу.',
+    );
   }
 }
 
 const sortKeys = (v: any): any =>
-  Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
+  Array.isArray(v)
+    ? v.map(sortKeys)
+    : v && typeof v === 'object'
+      ? Object.fromEntries(
+          Object.keys(v)
+            .sort()
+            .map((k) => [k, sortKeys(v[k])]),
+        )
+      : v;
 const norm = (v: any): any => {
   if (v === undefined || v === null) return null;
   if (v instanceof Date) return v.toISOString();
   if (typeof v === 'object') return JSON.stringify(sortKeys(v));
-  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim())) return Number(v);
+  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()))
+    return Number(v);
   return v;
 };
 /** DB-ийн утга (numeric → string, jsonb түлхүүрийн дараалал) ба bundle-ийн утгыг агуулгаар нь харьцуулна. */
@@ -118,16 +166,25 @@ export class AssessmentTransferService {
       where: { id: assessmentId },
       loadRelationIds: ids(['category', 'level']),
     });
-    if (!src) throw new NotFoundException(`Тест (id=${assessmentId}) олдсонгүй.`);
+    if (!src)
+      throw new NotFoundException(`Тест (id=${assessmentId}) олдсонгүй.`);
 
     const [category, level] = await Promise.all([
       src.category
-        ? this.ds.getRepository(AssessmentCategoryEntity).findOne({ where: { id: src.category } })
+        ? this.ds
+            .getRepository(AssessmentCategoryEntity)
+            .findOne({ where: { id: src.category } })
         : null,
-      src.level ? this.ds.getRepository(LevelEntity).findOne({ where: { id: src.level } }) : null,
+      src.level
+        ? this.ds
+            .getRepository(LevelEntity)
+            .findOne({ where: { id: src.level } })
+        : null,
     ]);
     const formule = src.formule
-      ? await this.ds.getRepository(FormulaEntity).findOne({ where: { id: src.formule } })
+      ? await this.ds
+          .getRepository(FormulaEntity)
+          .findOne({ where: { id: src.formule } })
       : null;
 
     // --- асуултын бүлэг → асуулт → хариулт → матриц
@@ -177,7 +234,8 @@ export class AssessmentTransferService {
     }
     let pending = new Set<number>();
     for (const r of acRows.values()) if (r.parent) pending.add(r.parent);
-    for (const r of [...answers, ...matrixRows]) if (r.category) pending.add(r.category);
+    for (const r of [...answers, ...matrixRows])
+      if (r.category) pending.add(r.category);
     for (let depth = 0; depth < 20; depth++) {
       const missing = [...pending].filter((id) => !acRows.has(id));
       if (!missing.length) break;
@@ -193,20 +251,26 @@ export class AssessmentTransferService {
     }
     // id дарааллаар — {{answerCategory[i]}} / {{i-р дэд бүлгийн …}} дугаар нь хариултын ангиллын
     // id дараалал тул шинэ тестэд ч ижил дараалал (1 = Гүйцэтгэл, 2 = Ач холбогдол) хадгалагдана.
-    const acList = [...acRows.values()].filter(Boolean).sort((a, b) => Number(a.id) - Number(b.id));
+    const acList = [...acRows.values()]
+      .filter(Boolean)
+      .sort((a, b) => Number(a.id) - Number(b.id));
     const acIdSet = new Set(acList.map((r) => r.id));
     const acRef = (id: any) => (id != null && acIdSet.has(id) ? id : null);
 
     // --- тайлангийн олон-дэд-оноотой томьёо (assessment_formulas)
-    const afRows: any[] = await this.ds.getRepository(AssessmentFormulaEntity).find({
-      where: { assessment: { id: assessmentId } },
-      loadRelationIds: ids(['parent', 'question_category', 'formule']),
-      order: { id: 'ASC' },
-    });
+    const afRows: any[] = await this.ds
+      .getRepository(AssessmentFormulaEntity)
+      .find({
+        where: { assessment: { id: assessmentId } },
+        loadRelationIds: ids(['parent', 'question_category', 'formule']),
+        order: { id: 'ASC' },
+      });
     const fIds = [...new Set(afRows.map((r) => r.formule).filter(Boolean))];
     const formulaById = new Map<number, FormulaEntity>(
       (fIds.length
-        ? await this.ds.getRepository(FormulaEntity).find({ where: { id: In(fIds) } })
+        ? await this.ds
+            .getRepository(FormulaEntity)
+            .find({ where: { id: In(fIds) } })
         : []
       ).map((f) => [f.id, f]),
     );
@@ -237,21 +301,33 @@ export class AssessmentTransferService {
       format: BUNDLE_FORMAT,
       version: BUNDLE_VERSION,
       exportedAt: new Date().toISOString(),
-      source: { assessmentId, name: src.name, ...(isSupplierEnv() ? { env: 'supplier' as const } : {}) },
+      source: {
+        assessmentId,
+        name: src.name,
+        ...(isSupplierEnv() ? { env: 'supplier' as const } : {}),
+      },
       assessment: {
         fields: omit(AssessmentEntity, src),
         category: category ? { id: category.id, name: category.name } : null,
         level: level ? { id: level.id, name: level.name } : null,
         formule: formule ? omit(FormulaEntity, formule) : null,
         supplierEmail:
-          (await this.ds.query(`SELECT email FROM users WHERE id = $1 AND role = $2`, [src.createdUser, Role.supplier]))[0]?.email ?? null,
+          (
+            await this.ds.query(
+              `SELECT email FROM users WHERE id = $1 AND role = $2`,
+              [src.createdUser, Role.supplier],
+            )
+          )[0]?.email ?? null,
       },
       answerCategories: acList.map((r) => ({
         ref: r.id,
         parentRef: acRef(r.parent),
         fields: omit(QuestionAnswerCategoryEntity, r),
       })),
-      questionCategories: qcs.map((r) => ({ ref: r.id, fields: omit(QuestionCategoryEntity, r) })),
+      questionCategories: qcs.map((r) => ({
+        ref: r.id,
+        fields: omit(QuestionCategoryEntity, r),
+      })),
       questions: questions.map((r) => ({
         ref: r.id,
         categoryRef: r.category,
@@ -265,7 +341,8 @@ export class AssessmentTransferService {
       })),
       matrix: matrixRows.map((r) => ({
         ref: r.id,
-        questionRef: r.question != null && qIdSet.has(r.question) ? r.question : null,
+        questionRef:
+          r.question != null && qIdSet.has(r.question) ? r.question : null,
         answerRef: r.answer != null && aIdSet.has(r.answer) ? r.answer : null,
         categoryRef: acRef(r.category),
         fields: omit(QuestionAnswerMatrixEntity, r),
@@ -277,7 +354,9 @@ export class AssessmentTransferService {
           r.question_category != null && qcIdSet.has(r.question_category)
             ? r.question_category
             : null,
-        formule: formulaById.has(r.formule) ? omit(FormulaEntity, formulaById.get(r.formule)) : null,
+        formule: formulaById.has(r.formule)
+          ? omit(FormulaEntity, formulaById.get(r.formule))
+          : null,
         fields: omit(AssessmentFormulaEntity, r),
       })),
       rules: rules.map((r) => ({
@@ -294,9 +373,15 @@ export class AssessmentTransferService {
           'targetAnswerId',
         ]),
       })),
-      pdfTemplates: templates.map((t) => ({ fields: omit(PdfTemplateEntity, t, ['assessmentId']) })),
-      variables: variables.map((v) => ({ fields: omit(AssessmentVariableEntity, v, ['assessmentId']) })),
-      aiData: aiData ? { fields: omit(AssessmentAiDataEntity, aiData, ['assessmentId']) } : null,
+      pdfTemplates: templates.map((t) => ({
+        fields: omit(PdfTemplateEntity, t, ['assessmentId']),
+      })),
+      variables: variables.map((v) => ({
+        fields: omit(AssessmentVariableEntity, v, ['assessmentId']),
+      })),
+      aiData: aiData
+        ? { fields: omit(AssessmentAiDataEntity, aiData, ['assessmentId']) }
+        : null,
       files: [],
       missingFiles: [],
     };
@@ -311,7 +396,8 @@ export class AssessmentTransferService {
         }
         bundle.files.push({
           key,
-          contentType: (mime.lookup(key) || 'application/octet-stream') as string,
+          contentType: (mime.lookup(key) ||
+            'application/octet-stream') as string,
           base64: buf.toString('base64'),
         });
       }
@@ -325,7 +411,8 @@ export class AssessmentTransferService {
     const a = b.assessment.fields;
     fileKeyFromField(a.icons, out);
     fileKeyFromField(a.exampleReport, out);
-    for (const k of ['description', 'usage', 'measure', 'advice']) fileKeysInText(a[k], out);
+    for (const k of ['description', 'usage', 'measure', 'advice'])
+      fileKeysInText(a[k], out);
     for (const r of b.questionCategories) {
       fileKeyFromField(r.fields.url, out);
       fileKeysInText(r.fields.name, out);
@@ -341,7 +428,11 @@ export class AssessmentTransferService {
       fileKeysInText(r.fields.value, out);
     }
     for (const r of b.matrix) fileKeysInText(r.fields.value, out);
-    for (const r of [...b.pdfTemplates, ...b.variables, ...(b.aiData ? [b.aiData] : [])]) {
+    for (const r of [
+      ...b.pdfTemplates,
+      ...b.variables,
+      ...(b.aiData ? [b.aiData] : []),
+    ]) {
       fileKeysInText(JSON.stringify(r.fields), out);
     }
     return out;
@@ -369,15 +460,23 @@ export class AssessmentTransferService {
     // №7: test → prod — нийлүүлэгчийн тестийг prod дээрх ижил и-мэйлтэй нийлүүлэгчид оноож, самбарт нь харагдуулна.
     let owner = userId;
     if (mode === 'import' && b.assessment.supplierEmail) {
-      const [s] = await this.ds.query(`SELECT id FROM users WHERE lower(email) = lower($1) AND role = $2`, [b.assessment.supplierEmail, Role.supplier]);
+      const [s] = await this.ds.query(
+        `SELECT id FROM users WHERE lower(email) = lower($1) AND role = $2`,
+        [b.assessment.supplierEmail, Role.supplier],
+      );
       if (s) owner = +s.id;
-      else warnings.push(`Нийлүүлэгч ${b.assessment.supplierEmail} энэ орчинд бүртгэлгүй — тест таны нэр дээр үүслээ.`);
+      else
+        warnings.push(
+          `Нийлүүлэгч ${b.assessment.supplierEmail} энэ орчинд бүртгэлгүй — тест таны нэр дээр үүслээ.`,
+        );
     }
     const dropped = new Set<string>();
 
     // 1) Файлууд — transaction-аас ӨМНӨ (ижил түлхүүрээр; байгаа бол алгасна).
     //    DB алдаа гарвал хэрэглэгдээгүй файл үлдэх нь хор хөнөөлгүй.
-    const fileRes = opts.skipFiles ? { written: 0, existing: 0, skipped: [] as string[] } : await this.writeFiles(b, warnings);
+    const fileRes = opts.skipFiles
+      ? { written: 0, existing: 0, skipped: [] as string[] }
+      : await this.writeFiles(b, warnings);
 
     // 2) DB — нэг transaction (алдаа гарвал бүгд буцна)
     const created = await this.runTx(async (m) => {
@@ -387,13 +486,25 @@ export class AssessmentTransferService {
       const name = await this.freeName(m, b.assessment.fields.name, mode);
 
       // --- ангилал / түвшин: ID + нэр таарвал, эсвэл нэрээр; олдохгүй бол хоосон
-      const categoryId = await this.matchLookup(m, AssessmentCategoryEntity, b.assessment.category);
+      const categoryId = await this.matchLookup(
+        m,
+        AssessmentCategoryEntity,
+        b.assessment.category,
+      );
       if (b.assessment.category && !categoryId) {
-        warnings.push(`Тестийн ангилал "${b.assessment.category.name}" энэ орчинд алга — ангилалгүй үүслээ, тохиргооноос сонгоно уу.`);
+        warnings.push(
+          `Тестийн ангилал "${b.assessment.category.name}" энэ орчинд алга — ангилалгүй үүслээ, тохиргооноос сонгоно уу.`,
+        );
       }
-      const levelId = await this.matchLookup(m, LevelEntity, b.assessment.level);
+      const levelId = await this.matchLookup(
+        m,
+        LevelEntity,
+        b.assessment.level,
+      );
       if (b.assessment.level && !levelId) {
-        warnings.push(`Түвшин "${b.assessment.level.name}" энэ орчинд алга — түвшингүй үүслээ.`);
+        warnings.push(
+          `Түвшин "${b.assessment.level.name}" энэ орчинд алга — түвшингүй үүслээ.`,
+        );
       }
 
       const assessmentFormuleId = await newFormula(b.assessment.formule);
@@ -408,14 +519,22 @@ export class AssessmentTransferService {
         level: levelId ? { id: levelId } : null,
         sourceAssessmentId: fromSupplier ? +b.source.assessmentId : null,
       });
-      const maps = await this.insertTree(m, b, assessmentId, userId, dropped, warnings);
+      const maps = await this.insertTree(
+        m,
+        b,
+        assessmentId,
+        userId,
+        dropped,
+        warnings,
+      );
       if (fromSupplier) await this.saveMap(m, assessmentId, maps);
       return { id: assessmentId, name };
     });
 
-
     if (dropped.size) {
-      warnings.push(`Энэ серверт байхгүй ${dropped.size} талбарыг алгаслаа (хувилбар зөрүү): ${[...dropped].slice(0, 15).join(', ')}`);
+      warnings.push(
+        `Энэ серверт байхгүй ${dropped.size} талбарыг алгаслаа (хувилбар зөрүү): ${[...dropped].slice(0, 15).join(', ')}`,
+      );
     }
     // Admin / web хариултыг mv_question_answer_full-аас уншдаг. Хуулбар руу шилжмэгц
     // хариулт харагдахын тулд хариу буцаахаас ӨМНӨ харагдацыг шинэчилнэ (өмнө нь
@@ -437,8 +556,13 @@ export class AssessmentTransferService {
 
   /** Нэг орчин дотор хувилах — шинэ assessment-ийн ID-г буцаана (хуучин question/copy/:id-тэй нийцтэй). */
   async copy(assessmentId: number, userId: number): Promise<number> {
-    const bundle = await this.exportBundle(assessmentId, { includeFiles: false });
-    const res = await this.importBundle(bundle, userId, { mode: 'copy', skipFiles: true });
+    const bundle = await this.exportBundle(assessmentId, {
+      includeFiles: false,
+    });
+    const res = await this.importBundle(bundle, userId, {
+      mode: 'copy',
+      skipFiles: true,
+    });
     return res.id;
   }
 
@@ -452,78 +576,157 @@ export class AssessmentTransferService {
       throw new BadRequestException(e?.message ?? 'Bundle буруу байна.');
     }
     const b = input as AssessmentBundle;
-    if (b.source?.env !== 'supplier') throw new BadRequestException('Зөвхөн нийлүүлэгчийн орчноос татсан JSON-оор шинэчилнэ.');
+    if (b.source?.env !== 'supplier')
+      throw new BadRequestException(
+        'Зөвхөн нийлүүлэгчийн орчноос татсан JSON-оор шинэчилнэ.',
+      );
     assertApproved(b);
-    const [t] = await this.ds.query(`SELECT "sourceAssessmentId" s FROM assessment WHERE id = $1`, [targetId]);
+    const [t] = await this.ds.query(
+      `SELECT "sourceAssessmentId" s FROM assessment WHERE id = $1`,
+      [targetId],
+    );
     if (!t) throw new NotFoundException('Тест олдсонгүй.');
     if (t.s == null || +t.s !== +b.source.assessmentId) {
-      throw new BadRequestException(`Энэ JSON өөр тестийнх (нийлүүлэгчийн орчны тест №${b.source.assessmentId}).`);
+      throw new BadRequestException(
+        `Энэ JSON өөр тестийнх (нийлүүлэгчийн орчны тест №${b.source.assessmentId}).`,
+      );
     }
     const warnings: string[] = [];
     const dropped = new Set<string>();
     const files = await this.writeFiles(b, warnings);
     const res = await this.runTx(async (m) => {
       // Шинэ шалгалт (exam → assessment FK, KEY SHARE) энэ transaction дуустал хүлээнэ — тоолсны дараа хүн нэмэгдэхгүй.
-      await m.query(`SELECT id FROM assessment WHERE id = $1 FOR UPDATE`, [targetId]);
-      const [{ n }] = await m.query(`SELECT count(*)::int n FROM exam WHERE "assessmentId" = $1 AND "isPreview" IS NOT TRUE`, [targetId]);
+      await m.query(`SELECT id FROM assessment WHERE id = $1 FOR UPDATE`, [
+        targetId,
+      ]);
+      const [{ n }] = await m.query(
+        `SELECT count(*)::int n FROM exam WHERE "assessmentId" = $1 AND "isPreview" IS NOT TRUE`,
+        [targetId],
+      );
       if (n === 0) {
         await this.replaceTree(m, b, targetId, userId, dropped, warnings);
-        return { mode: 'replace' as const, exams: 0, texts: null as number | null };
+        return {
+          mode: 'replace' as const,
+          exams: 0,
+          texts: null as number | null,
+        };
       }
-      return { mode: 'text' as const, exams: n, texts: await this.updateTexts(m, b, targetId, n, dropped, warnings) };
+      return {
+        mode: 'text' as const,
+        exams: n,
+        texts: await this.updateTexts(m, b, targetId, n, dropped, warnings),
+      };
     });
     if (dropped.size) {
-      warnings.push(`Энэ серверт байхгүй ${dropped.size} талбарыг алгаслаа (хувилбар зөрүү): ${[...dropped].slice(0, 15).join(', ')}`);
+      warnings.push(
+        `Энэ серверт байхгүй ${dropped.size} талбарыг алгаслаа (хувилбар зөрүү): ${[...dropped].slice(0, 15).join(', ')}`,
+      );
     }
     await this.refreshAnswerView(warnings);
-    this.logger.log(`assessment update (${res.mode}): src id=${b.source.assessmentId} → id=${targetId} by user ${userId}`);
+    this.logger.log(
+      `assessment update (${res.mode}): src id=${b.source.assessmentId} → id=${targetId} by user ${userId}`,
+    );
     return { id: targetId, ...res, files, warnings };
   }
 
   /** Хэн ч өгөөгүй: агуулгыг бүхэлд нь солино (preview шалгалт устна), тестийн мөр / ID / үнэ хэвээр. */
-  private async replaceTree(m: EntityManager, b: AssessmentBundle, id: number, userId: number, dropped: Set<string>, warnings: string[]) {
+  private async replaceTree(
+    m: EntityManager,
+    b: AssessmentBundle,
+    id: number,
+    userId: number,
+    dropped: Set<string>,
+    warnings: string[],
+  ) {
     const PV = `SELECT id FROM exam WHERE "assessmentId" = $1 AND "isPreview" = true`;
-    const codes: string[] = (await m.query(`SELECT code FROM exam WHERE "assessmentId" = $1 AND "isPreview" = true AND code IS NOT NULL`, [id])).map(
-      (r: any) => String(r.code),
-    );
+    const codes: string[] = (
+      await m.query(
+        `SELECT code FROM exam WHERE "assessmentId" = $1 AND "isPreview" = true AND code IS NOT NULL`,
+        [id],
+      )
+    ).map((r: any) => String(r.code));
     // exam.dao deletePreviewByCode-той ижил дараалал
     await m.query(`DELETE FROM "userAnswer" WHERE "examId" IN (${PV})`, [id]);
     if (codes.length) {
-      await m.query(`DELETE FROM "userAnswer" WHERE code::text = ANY($1::text[])`, [codes]);
-      await m.query(`DELETE FROM "resultDetail" WHERE "resultId" IN (SELECT id FROM result WHERE code::text = ANY($1::text[]))`, [codes]);
-      await m.query(`DELETE FROM result WHERE code::text = ANY($1::text[]) AND "parentId" IS NOT NULL`, [codes]);
-      await m.query(`DELETE FROM result WHERE code::text = ANY($1::text[])`, [codes]);
-      await m.query(`DELETE FROM report_logs WHERE code::text = ANY($1::text[])`, [codes]);
-      if ((await m.query(`SELECT to_regclass('public.report_access') AS t`))[0]?.t) {
-        await m.query(`DELETE FROM report_access WHERE code::text = ANY($1::text[])`, [codes]);
+      await m.query(
+        `DELETE FROM "userAnswer" WHERE code::text = ANY($1::text[])`,
+        [codes],
+      );
+      await m.query(
+        `DELETE FROM "resultDetail" WHERE "resultId" IN (SELECT id FROM result WHERE code::text = ANY($1::text[]))`,
+        [codes],
+      );
+      await m.query(
+        `DELETE FROM result WHERE code::text = ANY($1::text[]) AND "parentId" IS NOT NULL`,
+        [codes],
+      );
+      await m.query(`DELETE FROM result WHERE code::text = ANY($1::text[])`, [
+        codes,
+      ]);
+      await m.query(
+        `DELETE FROM report_logs WHERE code::text = ANY($1::text[])`,
+        [codes],
+      );
+      if (
+        (await m.query(`SELECT to_regclass('public.report_access') AS t`))[0]?.t
+      ) {
+        await m.query(
+          `DELETE FROM report_access WHERE code::text = ANY($1::text[])`,
+          [codes],
+        );
       }
     }
     await m.query(`DELETE FROM "examDetail" WHERE "examId" IN (${PV})`, [id]);
-    await m.query(`DELETE FROM exam WHERE "assessmentId" = $1 AND "isPreview" = true`, [id]);
+    await m.query(
+      `DELETE FROM exam WHERE "assessmentId" = $1 AND "isPreview" = true`,
+      [id],
+    );
 
     const QC = `SELECT id FROM "questionCategory" WHERE "assessmentId" = $1`;
     const Q = `SELECT id FROM question WHERE "categoryId" IN (${QC})`;
     const AF = `"assessmentId" = $1 OR "questionCategoryId" IN (${QC})`;
-    await m.query(`DELETE FROM "questionRule" WHERE "targetQuestionId" IN (${Q}) OR "dependsOnQuestionId" IN (${Q})`, [id]);
+    await m.query(
+      `DELETE FROM "questionRule" WHERE "targetQuestionId" IN (${Q}) OR "dependsOnQuestionId" IN (${Q})`,
+      [id],
+    );
     await m.query(
       `DELETE FROM "questionAnswerMatrix" WHERE "questionId" IN (${Q}) OR "answerId" IN (SELECT id FROM "questionAnswer" WHERE "questionId" IN (${Q}))`,
       [id],
     );
-    await m.query(`DELETE FROM "questionAnswer" WHERE "questionId" IN (${Q})`, [id]);
+    await m.query(`DELETE FROM "questionAnswer" WHERE "questionId" IN (${Q})`, [
+      id,
+    ]);
     const oldF: number[] = [
-      ...(await m.query(`SELECT "formuleId" f FROM assessment_formulas WHERE ${AF}`, [id])).map((r: any) => r.f),
-      (await m.query(`SELECT formule f FROM assessment WHERE id = $1`, [id]))[0]?.f,
-    ].filter((x) => x != null).map(Number);
+      ...(
+        await m.query(
+          `SELECT "formuleId" f FROM assessment_formulas WHERE ${AF}`,
+          [id],
+        )
+      ).map((r: any) => r.f),
+      (await m.query(`SELECT formule f FROM assessment WHERE id = $1`, [id]))[0]
+        ?.f,
+    ]
+      .filter((x) => x != null)
+      .map(Number);
     await m.query(`DELETE FROM assessment_formulas WHERE ${AF}`, [id]);
     await m.query(`DELETE FROM question WHERE "categoryId" IN (${QC})`, [id]);
-    await m.query(`DELETE FROM "questionCategory" WHERE "assessmentId" = $1`, [id]);
-    await m.query(`DELETE FROM "questionAnswerCategory" WHERE "assessmentId" = $1`, [id]);
+    await m.query(`DELETE FROM "questionCategory" WHERE "assessmentId" = $1`, [
+      id,
+    ]);
+    await m.query(
+      `DELETE FROM "questionAnswerCategory" WHERE "assessmentId" = $1`,
+      [id],
+    );
     await this.deleteStudio(m, id);
 
     const { pick, newFormula } = this.ops(m, userId, dropped);
     const fields = pick(AssessmentEntity, b.assessment.fields, 'assessment');
     for (const k of [...PROD_OWNED, 'name']) delete fields[k];
-    await m.getRepository(AssessmentEntity).update(id, { ...fields, formule: await newFormula(b.assessment.formule), updatedUser: userId });
+    await m.getRepository(AssessmentEntity).update(id, {
+      ...fields,
+      formule: await newFormula(b.assessment.formule),
+      updatedUser: userId,
+    });
     await this.setName(m, id, b.assessment.fields.name, warnings);
     if (oldF.length) {
       await m.query(
@@ -533,26 +736,46 @@ export class AssessmentTransferService {
         [oldF],
       );
     }
-    await this.saveMap(m, id, await this.insertTree(m, b, id, userId, dropped, warnings));
+    await this.saveMap(
+      m,
+      id,
+      await this.insertTree(m, b, id, userId, dropped, warnings),
+    );
   }
 
   /**
    * Тест өгсөн хүнтэй: зөвхөн харагдах текст / зураг + Studio загвар. Мөр нэмэх / хасах, оноо, төрөл, томьёо,
    * skip-дүрэм өөрчлөгдсөн бол юу ч хийхгүй татгалзана (өмнөх үр дүн эвдэрнэ). Шинэчилсэн мөрийн тоог буцаана.
    */
-  private async updateTexts(m: EntityManager, b: AssessmentBundle, id: number, exams: number, dropped: Set<string>, warnings: string[]) {
+  private async updateTexts(
+    m: EntityManager,
+    b: AssessmentBundle,
+    id: number,
+    exams: number,
+    dropped: Set<string>,
+    warnings: string[],
+  ) {
     const maps = await this.loadMap(m, id);
     if (!maps.q.size && b.questions.length) {
-      throw new BadRequestException('Энэ тестийн холбоосын мэдээлэл алга — шинэ хувилбараар (JSON-оос оруулах) оруулна уу.');
+      throw new BadRequestException(
+        'Энэ тестийн холбоосын мэдээлэл алга — шинэ хувилбараар (JSON-оос оруулах) оруулна уу.',
+      );
     }
-    const pick = (entity: EntityTarget<any>, fields: Fields, label: string) => this.pickKnown(entity, fields, label, dropped);
+    const pick = (entity: EntityTarget<any>, fields: Fields, label: string) =>
+      this.pickKnown(entity, fields, label, dropped);
     // ref өгөөгүй → null; өгсөн ч map-д алга (шинэ мөр заасан) → undefined = бүтэц өөрчлөгдсөн
-    const map = (kind: keyof TransferMaps, ref: number | null | undefined) => (ref == null ? null : maps[kind].get(+ref));
+    const map = (kind: keyof TransferMaps, ref: number | null | undefined) =>
+      ref == null ? null : maps[kind].get(+ref);
     const diffs = new Set<string>();
-    const updates: { entity: EntityTarget<any>; id: number; set: Fields }[] = [];
+    const updates: { entity: EntityTarget<any>; id: number; set: Fields }[] =
+      [];
     const load = async (entity: EntityTarget<any>, idsSql: string) => {
       const ids = (await m.query(idsSql, [id])).map((r: any) => +r.id);
-      const rows = ids.length ? await m.getRepository(entity).find({ where: { id: In(ids) }, loadRelationIds: true } as any) : [];
+      const rows = ids.length
+        ? await m
+            .getRepository(entity)
+            .find({ where: { id: In(ids) }, loadRelationIds: true } as any)
+        : [];
       return new Map<number, any>(rows.map((r: any) => [+r.id, r]));
     };
     const QC = `SELECT id FROM "questionCategory" WHERE "assessmentId" = $1`;
@@ -565,13 +788,51 @@ export class AssessmentTransferService {
       rel: (r: any) => Record<string, number | null | undefined>;
       ids: string;
     }[] = [
-      { kind: 'ac', entity: QuestionAnswerCategoryEntity, table: 'questionAnswerCategory', rows: b.answerCategories, rel: (r) => ({ parent: map('ac', r.parentRef) }), ids: `SELECT id FROM "questionAnswerCategory" WHERE "assessmentId" = $1` },
-      { kind: 'qc', entity: QuestionCategoryEntity, table: 'questionCategory', rows: b.questionCategories, rel: () => ({}), ids: QC },
-      { kind: 'q', entity: QuestionEntity, table: 'question', rows: b.questions, rel: (r) => ({ category: map('qc', r.categoryRef) }), ids: Q },
-      { kind: 'a', entity: QuestionAnswerEntity, table: 'questionAnswer', rows: b.answers, rel: (r) => ({ question: map('q', r.questionRef), category: map('ac', r.categoryRef) }), ids: `SELECT id FROM "questionAnswer" WHERE "questionId" IN (${Q})` },
       {
-        kind: 'm', entity: QuestionAnswerMatrixEntity, table: 'questionAnswerMatrix', rows: b.matrix,
-        rel: (r) => ({ question: map('q', r.questionRef), answer: map('a', r.answerRef), category: map('ac', r.categoryRef) }),
+        kind: 'ac',
+        entity: QuestionAnswerCategoryEntity,
+        table: 'questionAnswerCategory',
+        rows: b.answerCategories,
+        rel: (r) => ({ parent: map('ac', r.parentRef) }),
+        ids: `SELECT id FROM "questionAnswerCategory" WHERE "assessmentId" = $1`,
+      },
+      {
+        kind: 'qc',
+        entity: QuestionCategoryEntity,
+        table: 'questionCategory',
+        rows: b.questionCategories,
+        rel: () => ({}),
+        ids: QC,
+      },
+      {
+        kind: 'q',
+        entity: QuestionEntity,
+        table: 'question',
+        rows: b.questions,
+        rel: (r) => ({ category: map('qc', r.categoryRef) }),
+        ids: Q,
+      },
+      {
+        kind: 'a',
+        entity: QuestionAnswerEntity,
+        table: 'questionAnswer',
+        rows: b.answers,
+        rel: (r) => ({
+          question: map('q', r.questionRef),
+          category: map('ac', r.categoryRef),
+        }),
+        ids: `SELECT id FROM "questionAnswer" WHERE "questionId" IN (${Q})`,
+      },
+      {
+        kind: 'm',
+        entity: QuestionAnswerMatrixEntity,
+        table: 'questionAnswerMatrix',
+        rows: b.matrix,
+        rel: (r) => ({
+          question: map('q', r.questionRef),
+          answer: map('a', r.answerRef),
+          category: map('ac', r.categoryRef),
+        }),
         ids: `SELECT id FROM "questionAnswerMatrix" WHERE "questionId" IN (${Q}) OR "answerId" IN (SELECT id FROM "questionAnswer" WHERE "questionId" IN (${Q}))`,
       },
     ];
@@ -586,30 +847,51 @@ export class AssessmentTransferService {
           continue;
         }
         seen.add(dst!);
-        for (const [k, v] of Object.entries(sp.rel(r))) if (v === undefined || !sameValue(v, row[k])) diffs.add(`${sp.table}.${k}`);
+        for (const [k, v] of Object.entries(sp.rel(r)))
+          if (v === undefined || !sameValue(v, row[k]))
+            diffs.add(`${sp.table}.${k}`);
         const set: Fields = {};
-        for (const [k, v] of Object.entries(pick(sp.entity, r.fields, sp.table))) {
+        for (const [k, v] of Object.entries(
+          pick(sp.entity, r.fields, sp.table),
+        )) {
           if (sameValue(v, row[k])) continue;
           if (TEXT_FIELDS[sp.table].includes(k)) set[k] = v;
           else diffs.add(`${sp.table}.${k}`);
         }
-        if (Object.keys(set).length) updates.push({ entity: sp.entity, id: dst!, set });
+        if (Object.keys(set).length)
+          updates.push({ entity: sp.entity, id: dst!, set });
       }
       if (seen.size !== cur.size) diffs.add(`${sp.table}: мөр хасагдсан`);
     }
 
     // тестийн мөр: prod-ын тохиргооноос бусад нь текст л байж болно
-    const arow: any = await m.getRepository(AssessmentEntity).findOne({ where: { id } });
+    const arow: any = await m
+      .getRepository(AssessmentEntity)
+      .findOne({ where: { id } });
     const aset: Fields = {};
-    for (const [k, v] of Object.entries(pick(AssessmentEntity, b.assessment.fields, 'assessment'))) {
-      if (k === 'formule' || k === 'name' || PROD_OWNED.includes(k) || sameValue(v, arow[k])) continue;
+    for (const [k, v] of Object.entries(
+      pick(AssessmentEntity, b.assessment.fields, 'assessment'),
+    )) {
+      if (
+        k === 'formule' ||
+        k === 'name' ||
+        PROD_OWNED.includes(k) ||
+        sameValue(v, arow[k])
+      )
+        continue;
       if (TEXT_FIELDS.assessment.includes(k)) aset[k] = v;
       else diffs.add(`assessment.${k}`);
     }
-    if (!(await this.sameFormula(m, b.assessment.formule, arow.formule, dropped))) diffs.add('assessment.formule');
+    if (
+      !(await this.sameFormula(m, b.assessment.formule, arow.formule, dropped))
+    )
+      diffs.add('assessment.formule');
 
     // томьёо
-    const afCur = await load(AssessmentFormulaEntity, `SELECT id FROM assessment_formulas WHERE "assessmentId" = $1 OR "questionCategoryId" IN (${QC})`);
+    const afCur = await load(
+      AssessmentFormulaEntity,
+      `SELECT id FROM assessment_formulas WHERE "assessmentId" = $1 OR "questionCategoryId" IN (${QC})`,
+    );
     const afSeen = new Set<number>();
     for (const r of b.assessmentFormulas) {
       const dst = maps.af.get(+r.ref);
@@ -621,62 +903,168 @@ export class AssessmentTransferService {
       afSeen.add(dst!);
       const parent = map('af', r.parentRef);
       const qc = map('qc', r.questionCategoryRef);
-      if (parent === undefined || !sameValue(parent, row.parent) || qc === undefined || !sameValue(qc, row.question_category)) diffs.add('assessment_formulas');
-      for (const [k, v] of Object.entries(pick(AssessmentFormulaEntity, r.fields, 'assessment_formulas'))) if (!sameValue(v, row[k])) diffs.add(`assessment_formulas.${k}`);
-      if (!(await this.sameFormula(m, r.formule, row.formule, dropped))) diffs.add('formule');
+      if (
+        parent === undefined ||
+        !sameValue(parent, row.parent) ||
+        qc === undefined ||
+        !sameValue(qc, row.question_category)
+      )
+        diffs.add('assessment_formulas');
+      for (const [k, v] of Object.entries(
+        pick(AssessmentFormulaEntity, r.fields, 'assessment_formulas'),
+      ))
+        if (!sameValue(v, row[k])) diffs.add(`assessment_formulas.${k}`);
+      if (!(await this.sameFormula(m, r.formule, row.formule, dropped)))
+        diffs.add('formule');
     }
-    if (afSeen.size !== afCur.size) diffs.add('assessment_formulas: мөр хасагдсан');
+    if (afSeen.size !== afCur.size)
+      diffs.add('assessment_formulas: мөр хасагдсан');
 
     // skip-дүрэм (import-тэй ижил: тест доторх асуулт заасан дүрмүүд л)
-    const RULE_IDS = ['targetQuestionId', 'dependsOnQuestionId', 'dependsOnAnswerId', 'dependsOnMatrixId', 'targetAnswerId'];
-    const ruleKey = (ids: unknown[], f: Fields) => JSON.stringify(sortKeys([ids.map(norm), Object.fromEntries(Object.entries(f).map(([k, v]) => [k, norm(v)]))]));
-    const fieldsOf = (f: Fields) => Object.fromEntries(Object.entries(pick(QuestionRuleEntity, f, 'questionRule')).filter(([k]) => !RULE_IDS.includes(k)));
+    const RULE_IDS = [
+      'targetQuestionId',
+      'dependsOnQuestionId',
+      'dependsOnAnswerId',
+      'dependsOnMatrixId',
+      'targetAnswerId',
+    ];
+    const ruleKey = (ids: unknown[], f: Fields) =>
+      JSON.stringify(
+        sortKeys([
+          ids.map(norm),
+          Object.fromEntries(Object.entries(f).map(([k, v]) => [k, norm(v)])),
+        ]),
+      );
+    const fieldsOf = (f: Fields) =>
+      Object.fromEntries(
+        Object.entries(pick(QuestionRuleEntity, f, 'questionRule')).filter(
+          ([k]) => !RULE_IDS.includes(k),
+        ),
+      );
     const want = b.rules
-      .map((r) => [map('q', r.targetQuestionRef), map('q', r.dependsOnQuestionRef), map('a', r.dependsOnAnswerRef), map('m', r.dependsOnMatrixRef), map('a', r.targetAnswerRef), r] as const)
+      .map(
+        (r) =>
+          [
+            map('q', r.targetQuestionRef),
+            map('q', r.dependsOnQuestionRef),
+            map('a', r.dependsOnAnswerRef),
+            map('m', r.dependsOnMatrixRef),
+            map('a', r.targetAnswerRef),
+            r,
+          ] as const,
+      )
       .filter(([t, d]) => t != null && d != null);
-    if (want.some((w) => w.slice(0, 5).includes(undefined))) diffs.add('questionRule');
-    const ruleFields = want.length ? Object.keys(fieldsOf(want[0][5].fields)) : [];
-    const have = (await m.query(`SELECT * FROM "questionRule" WHERE "targetQuestionId" IN (${Q})`, [id])).map((r: any) =>
-      ruleKey(RULE_IDS.map((k) => r[k]), Object.fromEntries(ruleFields.map((k) => [k, r[k]]))),
+    if (want.some((w) => w.slice(0, 5).includes(undefined)))
+      diffs.add('questionRule');
+    const ruleFields = want.length
+      ? Object.keys(fieldsOf(want[0][5].fields))
+      : [];
+    const have = (
+      await m.query(
+        `SELECT * FROM "questionRule" WHERE "targetQuestionId" IN (${Q})`,
+        [id],
+      )
+    ).map((r: any) =>
+      ruleKey(
+        RULE_IDS.map((k) => r[k]),
+        Object.fromEntries(ruleFields.map((k) => [k, r[k]])),
+      ),
     );
-    const wantKeys = want.map((w) => ruleKey(w.slice(0, 5) as unknown[], fieldsOf(w[5].fields)));
-    if (JSON.stringify(wantKeys.sort()) !== JSON.stringify(have.sort())) diffs.add('questionRule');
+    const wantKeys = want.map((w) =>
+      ruleKey(w.slice(0, 5) as unknown[], fieldsOf(w[5].fields)),
+    );
+    if (JSON.stringify(wantKeys.sort()) !== JSON.stringify(have.sort()))
+      diffs.add('questionRule');
+
+    // Тооцоолдог Studio хувьсагч (томьёо / нөхцөл / алгасалт) хуучин тайлангийн тоог өөрчилнө — ижил байх ёстой.
+    // Текст (код → текст) хувьсагч, загвар солигдож болно.
+    const calc = (rows: Fields[]) =>
+      JSON.stringify(
+        rows
+          .filter((v) => ['formula', 'score', 'skip'].includes(String(v.kind)))
+          .map((v) => JSON.stringify([v.key, v.kind, norm(v.rules)]))
+          .sort(),
+      );
+    const wantVars = b.variables.map((v) =>
+      remapQuestionTokens(v.fields, maps.q, new Set<number>()),
+    );
+    const haveVars = await m.query(
+      `SELECT key, kind, rules FROM assessment_variable WHERE "assessmentId" = $1`,
+      [id],
+    );
+    if (calc(wantVars) !== calc(haveVars))
+      diffs.add('assessment_variable (томьёо / нөхцөл / алгасалт)');
 
     if (diffs.size) {
       throw new BadRequestException(
         `Энэ тестийг ${exams} хүн өгсөн тул зөвхөн текст, зураг, тайлангийн загварыг шинэчилнэ. Бүтэц / оноо / томьёо өөрчлөгдсөн (${[...diffs].slice(0, 8).join(', ')}) — шинэ хувилбараар (JSON-оос оруулах) оруулна уу.`,
       );
     }
-    for (const u of updates) await m.getRepository(u.entity).update(u.id, u.set);
-    if (Object.keys(aset).length) await m.getRepository(AssessmentEntity).update(id, aset);
+    for (const u of updates)
+      await m.getRepository(u.entity).update(u.id, u.set);
+    if (Object.keys(aset).length)
+      await m.getRepository(AssessmentEntity).update(id, aset);
     await this.setName(m, id, b.assessment.fields.name, warnings);
     await this.deleteStudio(m, id);
     await this.insertStudio(m, b, id, maps.q, maps.ac, dropped, warnings);
     return updates.length + (Object.keys(aset).length ? 1 : 0);
   }
 
-  private async sameFormula(m: EntityManager, fields: Fields | null, formuleId: number | null | undefined, dropped: Set<string>) {
+  private async sameFormula(
+    m: EntityManager,
+    fields: Fields | null,
+    formuleId: number | null | undefined,
+    dropped: Set<string>,
+  ) {
     if (!fields) return formuleId == null;
     if (formuleId == null) return false;
-    const row: any = await m.getRepository(FormulaEntity).findOne({ where: { id: +formuleId } });
+    const row: any = await m
+      .getRepository(FormulaEntity)
+      .findOne({ where: { id: +formuleId } });
     if (!row) return false;
-    return Object.entries(this.pickKnown(FormulaEntity, fields, 'formule', dropped)).every(([k, v]) => sameValue(v, row[k]));
+    return Object.entries(
+      this.pickKnown(FormulaEntity, fields, 'formule', dropped),
+    ).every(([k, v]) => sameValue(v, row[k]));
   }
 
   private async deleteStudio(m: EntityManager, id: number) {
-    for (const t of ['pdf_template', 'assessment_variable', 'assessment_ai_data']) await m.query(`DELETE FROM ${t} WHERE "assessmentId" = $1`, [id]);
+    for (const t of [
+      'pdf_template',
+      'assessment_variable',
+      'assessment_ai_data',
+    ])
+      await m.query(`DELETE FROM ${t} WHERE "assessmentId" = $1`, [id]);
   }
 
-  private async setName(m: EntityManager, id: number, name: unknown, warnings: string[]) {
+  private async setName(
+    m: EntityManager,
+    id: number,
+    name: unknown,
+    warnings: string[],
+  ) {
     const n = String(name ?? '').trim();
     if (!n) return;
-    const [taken] = await m.query(`SELECT 1 FROM assessment WHERE name = $1 AND id <> $2 LIMIT 1`, [n, id]);
-    if (taken) warnings.push(`"${n}" нэр өөр тестэд ашиглагдсан тул нэрийг өөрчилсөнгүй.`);
-    else await m.query(`UPDATE assessment SET name = $1 WHERE id = $2`, [n, id]);
+    const [taken] = await m.query(
+      `SELECT 1 FROM assessment WHERE name = $1 AND id <> $2 LIMIT 1`,
+      [n, id],
+    );
+    if (taken)
+      warnings.push(
+        `"${n}" нэр өөр тестэд ашиглагдсан тул нэрийг өөрчилсөнгүй.`,
+      );
+    else
+      await m.query(`UPDATE assessment SET name = $1 WHERE id = $2`, [n, id]);
   }
 
-  private async saveMap(m: EntityManager, assessmentId: number, maps: TransferMaps) {
-    await m.query(`DELETE FROM assessment_transfer_map WHERE "assessmentId" = $1`, [assessmentId]);
+  private async saveMap(
+    m: EntityManager,
+    assessmentId: number,
+    maps: TransferMaps,
+  ) {
+    await m.query(
+      `DELETE FROM assessment_transfer_map WHERE "assessmentId" = $1`,
+      [assessmentId],
+    );
     const kinds: string[] = [];
     const src: number[] = [];
     const dst: number[] = [];
@@ -695,9 +1083,15 @@ export class AssessmentTransferService {
     }
   }
 
-  private async loadMap(m: EntityManager, assessmentId: number): Promise<TransferMaps> {
+  private async loadMap(
+    m: EntityManager,
+    assessmentId: number,
+  ): Promise<TransferMaps> {
     const maps = emptyMaps();
-    for (const r of await m.query(`SELECT kind, src, dst FROM assessment_transfer_map WHERE "assessmentId" = $1`, [assessmentId])) {
+    for (const r of await m.query(
+      `SELECT kind, src, dst FROM assessment_transfer_map WHERE "assessmentId" = $1`,
+      [assessmentId],
+    )) {
       maps[r.kind as keyof TransferMaps]?.set(+r.src, +r.dst);
     }
     return maps;
@@ -720,14 +1114,23 @@ export class AssessmentTransferService {
         continue;
       }
       const buf = Buffer.from(f.base64, 'base64');
-      await this.files.upload(f.key, f.contentType || 'application/octet-stream', buf, {
-        // R2-д: асуулт/хариултын зураг, бичлэг → question, бусад (PDF г.м.) → misc
-        purpose: /^(image|audio|video)\//.test(f.contentType || '') ? 'question' : 'misc',
-      });
+      await this.files.upload(
+        f.key,
+        f.contentType || 'application/octet-stream',
+        buf,
+        {
+          // R2-д: асуулт/хариултын зураг, бичлэг → question, бусад (PDF г.м.) → misc
+          purpose: /^(image|audio|video)\//.test(f.contentType || '')
+            ? 'question'
+            : 'misc',
+        },
+      );
       fileRes.written++;
     }
     if (fileRes.skipped.length) {
-      warnings.push(`Аюулгүй биш өргөтгөлтэй ${fileRes.skipped.length} файлыг оруулсангүй: ${fileRes.skipped.join(', ')}`);
+      warnings.push(
+        `Аюулгүй биш өргөтгөлтэй ${fileRes.skipped.length} файлыг оруулсангүй: ${fileRes.skipped.join(', ')}`,
+      );
     }
     if (b.missingFiles.length) {
       warnings.push(
@@ -738,22 +1141,36 @@ export class AssessmentTransferService {
   }
 
   private ops(m: EntityManager, userId: number, dropped: Set<string>) {
-    const insertOne = async (entity: EntityTarget<any>, row: Fields): Promise<number> => {
+    const insertOne = async (
+      entity: EntityTarget<any>,
+      row: Fields,
+    ): Promise<number> => {
       const res = await m.getRepository(entity).insert(row);
       return res.identifiers[0].id;
     };
-    const insertMany = async (entity: EntityTarget<any>, rows: Fields[]): Promise<number[]> => {
+    const insertMany = async (
+      entity: EntityTarget<any>,
+      rows: Fields[],
+    ): Promise<number[]> => {
       const ids: number[] = [];
       for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
-        const res = await m.getRepository(entity).insert(rows.slice(i, i + INSERT_CHUNK));
+        const res = await m
+          .getRepository(entity)
+          .insert(rows.slice(i, i + INSERT_CHUNK));
         for (const idf of res.identifiers) ids.push(idf.id);
       }
       return ids;
     };
-    const pick = (entity: EntityTarget<any>, fields: Fields, label: string) => this.pickKnown(entity, fields, label, dropped);
-    const newFormula = async (fields: Fields | null): Promise<number | null> => {
+    const pick = (entity: EntityTarget<any>, fields: Fields, label: string) =>
+      this.pickKnown(entity, fields, label, dropped);
+    const newFormula = async (
+      fields: Fields | null,
+    ): Promise<number | null> => {
       if (!fields) return null;
-      return insertOne(FormulaEntity, { ...pick(FormulaEntity, fields, 'formule'), createdUser: userId });
+      return insertOne(FormulaEntity, {
+        ...pick(FormulaEntity, fields, 'formule'),
+        createdUser: userId,
+      });
     };
     return { insertOne, insertMany, pick, newFormula };
   }
@@ -767,18 +1184,27 @@ export class AssessmentTransferService {
     dropped: Set<string>,
     warnings: string[],
   ): Promise<TransferMaps> {
-    const { insertOne, insertMany, pick, newFormula } = this.ops(m, userId, dropped);
+    const { insertOne, insertMany, pick, newFormula } = this.ops(
+      m,
+      userId,
+      dropped,
+    );
     // --- хариултын ангилал (эцэг нь түрүүлж)
     const acMap = new Map<number, number>();
     for (const r of orderByParent(b.answerCategories)) {
       const id = await insertOne(QuestionAnswerCategoryEntity, {
-        ...pick(QuestionAnswerCategoryEntity, r.fields, 'questionAnswerCategory'),
+        ...pick(
+          QuestionAnswerCategoryEntity,
+          r.fields,
+          'questionAnswerCategory',
+        ),
         parent: r.parentRef != null ? { id: acMap.get(r.parentRef) } : null,
         assessment: { id: assessmentId },
       });
       acMap.set(r.ref, id);
     }
-    const ac = (ref: number | null) => (ref != null && acMap.has(ref) ? { id: acMap.get(ref) } : null);
+    const ac = (ref: number | null) =>
+      ref != null && acMap.has(ref) ? { id: acMap.get(ref) } : null;
 
     // --- асуултын бүлэг
     const qcIds = await insertMany(
@@ -790,7 +1216,9 @@ export class AssessmentTransferService {
         updatedUser: null,
       })),
     );
-    const qcMap = new Map(b.questionCategories.map((r, i) => [r.ref, qcIds[i]]));
+    const qcMap = new Map(
+      b.questionCategories.map((r, i) => [r.ref, qcIds[i]]),
+    );
 
     // --- асуулт
     const qIds = await insertMany(
@@ -820,7 +1248,8 @@ export class AssessmentTransferService {
       QuestionAnswerMatrixEntity,
       b.matrix.map((r) => ({
         ...pick(QuestionAnswerMatrixEntity, r.fields, 'questionAnswerMatrix'),
-        question: r.questionRef != null ? { id: qMap.get(r.questionRef) } : null,
+        question:
+          r.questionRef != null ? { id: qMap.get(r.questionRef) } : null,
         answer: r.answerRef != null ? { id: aMap.get(r.answerRef) } : null,
         category: ac(r.categoryRef),
       })),
@@ -835,7 +1264,10 @@ export class AssessmentTransferService {
         ...pick(AssessmentFormulaEntity, r.fields, 'assessment_formulas'),
         assessment: { id: assessmentId },
         parent: r.parentRef != null ? { id: afMap.get(r.parentRef) } : null,
-        question_category: r.questionCategoryRef != null ? { id: qcMap.get(r.questionCategoryRef) } : null,
+        question_category:
+          r.questionCategoryRef != null
+            ? { id: qcMap.get(r.questionCategoryRef) }
+            : null,
         formule: fId ? { id: fId } : null,
       });
       afMap.set(r.ref, id);
@@ -847,9 +1279,12 @@ export class AssessmentTransferService {
     for (const r of b.rules) {
       const target = qMap.get(r.targetQuestionRef);
       const dependsOn = qMap.get(r.dependsOnQuestionRef);
-      const dependsOnAnswer = r.dependsOnAnswerRef != null ? aMap.get(r.dependsOnAnswerRef) : null;
-      const dependsOnMatrix = r.dependsOnMatrixRef != null ? mMap.get(r.dependsOnMatrixRef) : null;
-      const targetAnswer = r.targetAnswerRef != null ? aMap.get(r.targetAnswerRef) : null;
+      const dependsOnAnswer =
+        r.dependsOnAnswerRef != null ? aMap.get(r.dependsOnAnswerRef) : null;
+      const dependsOnMatrix =
+        r.dependsOnMatrixRef != null ? mMap.get(r.dependsOnMatrixRef) : null;
+      const targetAnswer =
+        r.targetAnswerRef != null ? aMap.get(r.targetAnswerRef) : null;
       if (
         !target ||
         !dependsOn ||
@@ -870,7 +1305,10 @@ export class AssessmentTransferService {
       });
     }
     await insertMany(QuestionRuleEntity, ruleRows);
-    if (rulesSkipped) warnings.push(`Өөр тестийн асуулт заасан ${rulesSkipped} skip-дүрмийг алгаслаа.`);
+    if (rulesSkipped)
+      warnings.push(
+        `Өөр тестийн асуулт заасан ${rulesSkipped} skip-дүрмийг алгаслаа.`,
+      );
 
     await this.insertStudio(m, b, assessmentId, qMap, acMap, dropped, warnings);
     return { ac: acMap, qc: qcMap, q: qMap, a: aMap, m: mMap, af: afMap };
@@ -888,36 +1326,56 @@ export class AssessmentTransferService {
   ) {
     const { insertOne, pick } = this.ops(m, 0, dropped);
     const unknownQ = new Set<number>();
-    const remap = (fields: Fields) => remapQuestionTokens(fields, qMap, unknownQ);
+    const remap = (fields: Fields) =>
+      remapQuestionTokens(fields, qMap, unknownQ);
     for (const t of b.pdfTemplates) {
       await insertOne(PdfTemplateEntity, {
         // + "wheel-radar" тэнхлэгийн хариултын ангиллын ID → шинэ ID
-        ...pick(PdfTemplateEntity, remapWheelAxisIds(remap(t.fields), acMap), 'pdf_template'),
+        ...pick(
+          PdfTemplateEntity,
+          remapWheelAxisIds(remap(t.fields), acMap),
+          'pdf_template',
+        ),
         assessmentId,
       });
     }
     for (const v of b.variables) {
       await insertOne(AssessmentVariableEntity, {
-        ...pick(AssessmentVariableEntity, remap(v.fields), 'assessment_variable'),
+        ...pick(
+          AssessmentVariableEntity,
+          remap(v.fields),
+          'assessment_variable',
+        ),
         assessmentId,
       });
     }
     if (b.aiData) {
       await insertOne(AssessmentAiDataEntity, {
-        ...pick(AssessmentAiDataEntity, remap(b.aiData.fields), 'assessment_ai_data'),
+        ...pick(
+          AssessmentAiDataEntity,
+          remap(b.aiData.fields),
+          'assessment_ai_data',
+        ),
         assessmentId,
       });
     }
     if (unknownQ.size) {
       warnings.push(
-        `Studio загвар/хувьсагчид энэ тестэд байхгүй асуулт заасан token үлдлээ: ${[...unknownQ].slice(0, 10).map((id) => `question[${id}]`).join(', ')}`,
+        `Studio загвар/хувьсагчид энэ тестэд байхгүй асуулт заасан token үлдлээ: ${[
+          ...unknownQ,
+        ]
+          .slice(0, 10)
+          .map((id) => `question[${id}]`)
+          .join(', ')}`,
       );
     }
   }
 
   private async refreshAnswerView(warnings: string[]) {
     try {
-      await this.ds.query('REFRESH MATERIALIZED VIEW CONCURRENTLY mv_question_answer_full');
+      await this.ds.query(
+        'REFRESH MATERIALIZED VIEW CONCURRENTLY mv_question_answer_full',
+      );
       return;
     } catch {
       /* CONCURRENTLY нь харагдац хоосон / unique index-гүй үед унадаг — энгийнээр давтана */
@@ -925,9 +1383,13 @@ export class AssessmentTransferService {
     try {
       await this.ds.query('REFRESH MATERIALIZED VIEW mv_question_answer_full');
     } catch (e: any) {
-      this.logger.error(`mv_question_answer_full refresh failed: ${e?.message}`);
+      this.logger.error(
+        `mv_question_answer_full refresh failed: ${e?.message}`,
+      );
       this.view.refresh();
-      warnings.push('Хариултын жагсаалт шинэчлэгдэхгүй байна — хэдэн секундийн дараа хуудсаа дахин ачаална уу.');
+      warnings.push(
+        'Хариултын жагсаалт шинэчлэгдэхгүй байна — хэдэн секундийн дараа хуудсаа дахин ачаална уу.',
+      );
     }
   }
 
@@ -936,7 +1398,10 @@ export class AssessmentTransferService {
       return await this.ds.transaction(fn);
     } catch (e: any) {
       if (e instanceof HttpException) throw e;
-      this.logger.error(`assessment import rolled back: ${e?.message}`, e?.stack);
+      this.logger.error(
+        `assessment import rolled back: ${e?.message}`,
+        e?.stack,
+      );
       throw new BadRequestException(
         `Тест оруулахад алдаа гарлаа — юу ч хадгалагдаагүй: ${e?.driverError?.message ?? e?.message ?? e}`,
       );
@@ -944,12 +1409,24 @@ export class AssessmentTransferService {
   }
 
   /** Entity-ийн энгийн (relation биш, PK / огноо биш) баганууд → { propertyName: утга } */
-  private scalarFields(entity: EntityTarget<any>, row: any, extraSkip: Set<string>): Fields {
+  private scalarFields(
+    entity: EntityTarget<any>,
+    row: any,
+    extraSkip: Set<string>,
+  ): Fields {
     const out: Fields = {};
     for (const c of this.ds.getMetadata(entity).columns) {
-      if (c.isPrimary || c.isCreateDate || c.isUpdateDate || c.isVersion || c.isDeleteDate) continue;
+      if (
+        c.isPrimary ||
+        c.isCreateDate ||
+        c.isUpdateDate ||
+        c.isVersion ||
+        c.isDeleteDate
+      )
+        continue;
       if (c.relationMetadata || c.isVirtual) continue;
-      if (SKIP_FIELDS.has(c.propertyName) || extraSkip.has(c.propertyName)) continue;
+      if (SKIP_FIELDS.has(c.propertyName) || extraSkip.has(c.propertyName))
+        continue;
       const v = row?.[c.propertyName];
       if (v !== undefined) out[c.propertyName] = v;
     }
@@ -984,7 +1461,11 @@ export class AssessmentTransferService {
     return out;
   }
 
-  private async freeName(m: EntityManager, base: string, mode: 'import' | 'copy'): Promise<string> {
+  private async freeName(
+    m: EntityManager,
+    base: string,
+    mode: 'import' | 'copy',
+  ): Promise<string> {
     const repo = m.getRepository(AssessmentEntity);
     for (const candidate of nameCandidates(base, mode)) {
       if (!(await repo.count({ where: { name: candidate } }))) return candidate;
@@ -1000,8 +1481,11 @@ export class AssessmentTransferService {
     if (!ref) return null;
     const repo = m.getRepository<any>(entity);
     const byId = ref.id ? await repo.findOne({ where: { id: ref.id } }) : null;
-    if (byId && String(byId.name).trim() === String(ref.name).trim()) return byId.id;
-    const byName = ref.name ? await repo.findOne({ where: { name: ref.name } }) : null;
+    if (byId && String(byId.name).trim() === String(ref.name).trim())
+      return byId.id;
+    const byName = ref.name
+      ? await repo.findOne({ where: { name: ref.name } })
+      : null;
     return byName?.id ?? null;
   }
 }

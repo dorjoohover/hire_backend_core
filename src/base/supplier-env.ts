@@ -4,5 +4,7 @@
  * Prod-ын core-д ТАВИХГҮЙ: тэнд нийлүүлэгч зөвхөн самбар, орлогоо харна.
  */
 export function isSupplierEnv(env: NodeJS.ProcessEnv = process.env): boolean {
-  return ['1', 'true', 'yes', 'on'].includes(`${env.SUPPLIER_ENV ?? ''}`.trim().toLowerCase());
+  return ['1', 'true', 'yes', 'on'].includes(
+    `${env.SUPPLIER_ENV ?? ''}`.trim().toLowerCase(),
+  );
 }

@@ -132,16 +132,24 @@ export function remapQuestionTokens<T>(
  * солино. Олдоогүй ID хэвээр (hire_report тэр үед тэнхлэгийг нэрээр нь хайна).
  */
 export function remapWheelAxisIds<T>(value: T, acMap: Map<number, number>): T {
-  if (Array.isArray(value)) return value.map((v) => remapWheelAxisIds(v, acMap)) as any;
+  if (Array.isArray(value))
+    return value.map((v) => remapWheelAxisIds(v, acMap)) as any;
   if (value && typeof value === 'object' && !(value instanceof Date)) {
     const out: any = {};
-    for (const [k, v] of Object.entries(value as any)) out[k] = remapWheelAxisIds(v, acMap);
-    if (out.type === 'wheel-radar' && out.wheel && Array.isArray(out.wheel.axes)) {
+    for (const [k, v] of Object.entries(value as any))
+      out[k] = remapWheelAxisIds(v, acMap);
+    if (
+      out.type === 'wheel-radar' &&
+      out.wheel &&
+      Array.isArray(out.wheel.axes)
+    ) {
       out.wheel = {
         ...out.wheel,
         axes: out.wheel.axes.map((a: any) => {
           const id = a?.id != null && a.id !== '' ? Number(a.id) : NaN;
-          return Number.isFinite(id) && acMap.has(id) ? { ...a, id: acMap.get(id) } : a;
+          return Number.isFinite(id) && acMap.has(id)
+            ? { ...a, id: acMap.get(id) }
+            : a;
         }),
       };
     }
@@ -169,7 +177,8 @@ export function isSafeFileKey(key: unknown): key is string {
 }
 
 /** Оруулахдаа (import) бичихгүй өргөтгөлүүд — api домэйн дээр inline нээгдэж болзошгүй. */
-export const BLOCKED_FILE_EXT = /\.(html?|xhtml|xml|js|mjs|cjs|php|sh|exe|bat)$/i;
+export const BLOCKED_FILE_EXT =
+  /\.(html?|xhtml|xml|js|mjs|cjs|php|sh|exe|bat)$/i;
 
 // `https://api.hire.mn/api/v1/file/<key>`, `/api/file/<key>` (admin/web proxy),
 // `…/pdf-template/image/<key>` (Studio зураг / icon).
@@ -191,7 +200,8 @@ export function fileKeysInText(text: unknown, out: Set<string>) {
     } catch {
       /* буруу encode — байгаагаар нь */
     }
-    while (key.endsWith(')') && count(key, '(') < count(key, ')')) key = key.slice(0, -1);
+    while (key.endsWith(')') && count(key, '(') < count(key, ')'))
+      key = key.slice(0, -1);
     if (isSafeFileKey(key)) out.add(key);
   }
 }
@@ -217,7 +227,11 @@ export function fileKeyFromField(value: unknown, out: Set<string>) {
 // ---------------------------------------------------------------------------
 
 /** Давхцахгүй нэр сонгох дараалал: copy → "X copy", "X copy 2"…; import → "X", "X (import)", "X (import 2)"… */
-export function nameCandidates(base: string, mode: 'copy' | 'import', max = 50): string[] {
+export function nameCandidates(
+  base: string,
+  mode: 'copy' | 'import',
+  max = 50,
+): string[] {
   const b = String(base ?? '').trim() || 'Тест';
   const out: string[] = [];
   if (mode === 'import') {
@@ -253,26 +267,38 @@ export function assertBundle(b: any): asserts b is AssessmentBundle {
   const fail = (m: string): never => {
     throw new Error(m);
   };
-  if (!b || typeof b !== 'object' || Array.isArray(b)) fail('JSON файл хоосон эсвэл буруу байна.');
-  if (b.format !== BUNDLE_FORMAT) fail('Энэ файл Hire-ийн тестийн экспорт (assessment bundle) биш байна.');
-  if (typeof b.version !== 'number' || b.version < 1) fail('Файлын хувилбар тодорхойгүй байна.');
+  if (!b || typeof b !== 'object' || Array.isArray(b))
+    fail('JSON файл хоосон эсвэл буруу байна.');
+  if (b.format !== BUNDLE_FORMAT)
+    fail('Энэ файл Hire-ийн тестийн экспорт (assessment bundle) биш байна.');
+  if (typeof b.version !== 'number' || b.version < 1)
+    fail('Файлын хувилбар тодорхойгүй байна.');
   if (b.version > BUNDLE_VERSION) {
-    fail(`Файлын хувилбар (${b.version}) энэ серверт дэмжигдэхгүй — эхлээд серверээ шинэчилнэ үү.`);
+    fail(
+      `Файлын хувилбар (${b.version}) энэ серверт дэмжигдэхгүй — эхлээд серверээ шинэчилнэ үү.`,
+    );
   }
-  if (!b.assessment || typeof b.assessment !== 'object' || !b.assessment.fields) {
+  if (
+    !b.assessment ||
+    typeof b.assessment !== 'object' ||
+    !b.assessment.fields
+  ) {
     fail('Файлд тестийн (assessment) мэдээлэл алга.');
   }
-  if (!String(b.assessment.fields.name ?? '').trim()) fail('Файлд тестийн нэр алга.');
+  if (!String(b.assessment.fields.name ?? '').trim())
+    fail('Файлд тестийн нэр алга.');
   for (const k of ARRAY_KEYS) {
     if (b[k] == null) b[k] = [];
     if (!Array.isArray(b[k])) fail(`"${k}" массив байх ёстой.`);
   }
-  if (b.aiData != null && typeof b.aiData !== 'object') fail('"aiData" буруу байна.');
+  if (b.aiData != null && typeof b.aiData !== 'object')
+    fail('"aiData" буруу байна.');
 
   const refSet = (rows: any[], label: string) => {
     const s = new Set<number>();
     for (const r of rows) {
-      if (!r || typeof r !== 'object' || !Number.isFinite(r.ref)) fail(`${label}: ref дутуу мөр байна.`);
+      if (!r || typeof r !== 'object' || !Number.isFinite(r.ref))
+        fail(`${label}: ref дутуу мөр байна.`);
       if (s.has(r.ref)) fail(`${label}: ref=${r.ref} давхардсан.`);
       s.add(r.ref);
     }
@@ -287,8 +313,10 @@ export function assertBundle(b: any): asserts b is AssessmentBundle {
 
   const need = (ok: boolean, m: string) => ok || fail(m);
   const opt = (set: Set<number>, v: any) => v == null || set.has(v);
-  for (const r of b.answerCategories) need(opt(ac, r.parentRef), `Хариултын ангилал ${r.ref}: parent олдсонгүй.`);
-  for (const r of b.questions) need(qc.has(r.categoryRef), `Асуулт ${r.ref}: бүлэг олдсонгүй.`);
+  for (const r of b.answerCategories)
+    need(opt(ac, r.parentRef), `Хариултын ангилал ${r.ref}: parent олдсонгүй.`);
+  for (const r of b.questions)
+    need(qc.has(r.categoryRef), `Асуулт ${r.ref}: бүлэг олдсонгүй.`);
   for (const r of b.answers) {
     need(q.has(r.questionRef), `Хариулт ${r.ref}: асуулт олдсонгүй.`);
     need(opt(ac, r.categoryRef), `Хариулт ${r.ref}: ангилал олдсонгүй.`);
@@ -300,11 +328,20 @@ export function assertBundle(b: any): asserts b is AssessmentBundle {
   }
   for (const r of b.assessmentFormulas) {
     need(opt(af, r.parentRef), `Томьёо ${r.ref}: parent олдсонгүй.`);
-    need(opt(qc, r.questionCategoryRef), `Томьёо ${r.ref}: асуултын бүлэг олдсонгүй.`);
+    need(
+      opt(qc, r.questionCategoryRef),
+      `Томьёо ${r.ref}: асуултын бүлэг олдсонгүй.`,
+    );
   }
   for (const r of b.rules) {
-    need(opt(mx, r?.dependsOnMatrixRef), `Skip-дүрэм: матрицын нүд (${r?.dependsOnMatrixRef}) олдсонгүй.`);
-    need(opt(a, r?.targetAnswerRef), `Skip-дүрэм: хасах мөр (${r?.targetAnswerRef}) олдсонгүй.`);
+    need(
+      opt(mx, r?.dependsOnMatrixRef),
+      `Skip-дүрэм: матрицын нүд (${r?.dependsOnMatrixRef}) олдсонгүй.`,
+    );
+    need(
+      opt(a, r?.targetAnswerRef),
+      `Skip-дүрэм: хасах мөр (${r?.targetAnswerRef}) олдсонгүй.`,
+    );
   }
   for (const f of b.files) {
     need(
@@ -315,13 +352,16 @@ export function assertBundle(b: any): asserts b is AssessmentBundle {
 }
 
 /** parentRef-тэй мөрүүдийг эцэг нь түрүүлж орохоор эрэмбэлнэ (цикл бол Error). */
-export function orderByParent<T extends { ref: number; parentRef: number | null }>(rows: T[]): T[] {
+export function orderByParent<
+  T extends { ref: number; parentRef: number | null },
+>(rows: T[]): T[] {
   const byRef = new Map(rows.map((r) => [r.ref, r]));
   const done = new Set<number>();
   const out: T[] = [];
   const visit = (r: T, path: Set<number>) => {
     if (done.has(r.ref)) return;
-    if (path.has(r.ref)) throw new Error(`Эцэг-хүүхдийн холбоос цикл үүсгэсэн (ref=${r.ref}).`);
+    if (path.has(r.ref))
+      throw new Error(`Эцэг-хүүхдийн холбоос цикл үүсгэсэн (ref=${r.ref}).`);
     path.add(r.ref);
     const p = r.parentRef != null ? byRef.get(r.parentRef) : undefined;
     if (p) visit(p, path);

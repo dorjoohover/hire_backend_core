@@ -11,6 +11,7 @@ import { AssessmentDao } from '../assessment/dao/assessment.dao';
 import { normalizeSkipVariableRules } from './skip-variable';
 import { DataSource } from 'typeorm';
 import { getClientReport, saveClientReport } from './client-report';
+import { QuestionStatus } from 'src/base/constants';
 
 // "AI Data" tab-ийн "Хувьсагчаас" талбарууд aiJsonData дотор {{custom.<key>}}
 // (эсвэл текст доторх {{custom.<key>}} орсон урт текст) хэлбэрээр хадгалагддаг —
@@ -389,15 +390,28 @@ export class PdfTemplateService {
   // бодит exam-тай холбогдоход л тооцогддог, report generation талд).
   async getCategories(assessmentId: number) {
     if (!assessmentId) {
-      return { questionCategories: [], answerCategories: [] };
+      return { questionCategories: [], answerCategories: [], questions: [] };
     }
-    const [questionCategories, answerCategories] = await Promise.all([
-      this.questionCategoryDao.findNumberedByAssessmentId(assessmentId),
-      this.answerCategoryService.findByAssessment(assessmentId),
-    ]);
+    // Studio-ийн томьёонд асуултыг ID-гаар биш текстээр нь сонгоход.
+    const questions: Promise<
+      { id: number; name: string; type: number; categoryId: number }[]
+    > = this.ds.query(
+      `SELECT q.id, q.name, q.type, q."categoryId"
+         FROM question q JOIN "questionCategory" c ON c.id = q."categoryId"
+        WHERE c."assessmentId" = $1 AND q.status = $2
+        ORDER BY c."orderNumber" ASC NULLS LAST, c.id, q."orderNumber" ASC NULLS LAST, q.id`,
+      [assessmentId, QuestionStatus.ACTIVE],
+    );
+    const [questionCategories, answerCategories, questionRows] =
+      await Promise.all([
+        this.questionCategoryDao.findNumberedByAssessmentId(assessmentId),
+        this.answerCategoryService.findByAssessment(assessmentId),
+        questions,
+      ]);
     return {
       questionCategories: questionCategories.map((c) => ({ id: c.id, name: c.name })),
       answerCategories: answerCategories.map((c) => ({ id: c.id, name: c.name })),
+      questions: questionRows,
     };
   }
 

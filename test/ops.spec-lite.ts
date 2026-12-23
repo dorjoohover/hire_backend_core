@@ -40,7 +40,7 @@ const fakeDs: any = {
     if (s.includes('FROM exam WHERE code')) return db.exams.has(p[0]) ? [{ id: 1 }] : [];
     if (s.includes('FROM report_logs WHERE code')) {
       const rows = db.logs.filter((l) => l.code === p[0]).sort((a, b) => +b.createdAt - +a.createdAt);
-      return rows.slice(0, 1);
+      return rows.slice(0, 1).map((l) => ({ ...l, fresh: Date.now() - +l.updatedAt < p[1] })); // SQL-ийн fresh
     }
     if (s.includes('FROM result WHERE code')) return [{ n: db.results[p[0]] ?? 0 }];
     if (s.includes('count(*)::int AS n FROM ops_action_log'))

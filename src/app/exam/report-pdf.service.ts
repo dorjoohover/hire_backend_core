@@ -68,7 +68,10 @@ export class ReportPdfService {
             'Content-Type',
             String(response.headers['content-type'] || 'application/pdf'),
           );
-          res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+          res.setHeader(
+            'Content-Disposition',
+            `inline; filename="${filename}"`,
+          );
 
           // 💰 Тайланг PDF-ээр нээх нь ч бас "нэг харалт" (registerView дотроо хамгаалалттай:
           // paywall унтраалттай / төлсөн / эрх дууссан бол юу ч хийхгүй, 30 мин сеанс).
@@ -83,7 +86,11 @@ export class ReportPdfService {
       // гацсан, файл нь алга — дараалал хамаагүй) → 202 "уншиж байна" (web 5с тутам дахин
       // асууна). Гаргах боломжгүй (тест дуусаагүй, [permanent] алдаа, 24 цагт 3 автомат
       // оролдлого дууссан) бол тодорхой алдаа. Өмнө нь FAILED → 500, мөргүй → 404 байсан.
-      const decision = await this.report.ensureReport(code, report, fileMissing);
+      const decision = await this.report.ensureReport(
+        code,
+        report,
+        fileMissing,
+      );
       if (decision.action === 'error') {
         throw new HttpException(decision.message, decision.status);
       }

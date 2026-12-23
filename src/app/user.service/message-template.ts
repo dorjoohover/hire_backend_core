@@ -69,7 +69,10 @@ export const fillTemplate = (tpl: string, vars: Record<string, string>) =>
 /** {} ч escape → утга доторх "{button}" мэт текст 2-р шатанд (блок орлуулалт) хувьсагч болохгүй. */
 /** Admin засварлагчийн chip (<span|div data-var="x">…</span|div>) → {x}. */
 export const unwrapVars = (html: string) =>
-  html.replace(/<(span|div)\b[^>]*\bdata-var="([\w/]+)"[^>]*>[\s\S]*?<\/\1>/g, '{$2}');
+  html.replace(
+    /<(span|div)\b[^>]*\bdata-var="([\w/]+)"[^>]*>[\s\S]*?<\/\1>/g,
+    '{$2}',
+  );
 
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"'{}]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -85,10 +88,41 @@ export const fillHtml = (tpl: string, vars: Record<string, string>) =>
   });
 
 const CYR: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'j', з: 'z',
-  и: 'i', й: 'i', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', ө: 'o', п: 'p',
-  р: 'r', с: 's', т: 't', у: 'u', ү: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch',
-  ш: 'sh', щ: 'sh', ъ: '', ы: 'y', ь: 'i', э: 'e', ю: 'yu', я: 'ya',
+  а: 'a',
+  б: 'b',
+  в: 'v',
+  г: 'g',
+  д: 'd',
+  е: 'e',
+  ё: 'yo',
+  ж: 'j',
+  з: 'z',
+  и: 'i',
+  й: 'i',
+  к: 'k',
+  л: 'l',
+  м: 'm',
+  н: 'n',
+  о: 'o',
+  ө: 'o',
+  п: 'p',
+  р: 'r',
+  с: 's',
+  т: 't',
+  у: 'u',
+  ү: 'u',
+  ф: 'f',
+  х: 'h',
+  ц: 'ts',
+  ч: 'ch',
+  ш: 'sh',
+  щ: 'sh',
+  ъ: '',
+  ы: 'y',
+  ь: 'i',
+  э: 'e',
+  ю: 'yu',
+  я: 'ya',
 };
 
 export const SMS_MAX = 160;
@@ -135,7 +169,8 @@ export const normalizePhone = (p: unknown) =>
 export const smsError = (phone: string, text: string) => {
   if (!/^\d{8}$/.test(phone)) return `Утасны дугаар буруу: ${phone}`;
   if (!text) return 'Мессеж хоосон байна';
-  if (text.length > SMS_MAX) return `SMS ${text.length} тэмдэгт (${SMS_MAX}-аас их)`;
+  if (text.length > SMS_MAX)
+    return `SMS ${text.length} тэмдэгт (${SMS_MAX}-аас их)`;
 };
 
 /** https://websms.skytel.mn → API хэсэг. Токен: SKYTEL_SMS_TOKEN. */

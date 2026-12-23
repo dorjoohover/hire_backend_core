@@ -13,6 +13,7 @@ import { CLIENT, ORGANIZATION } from 'src/base/constants';
 import { jwtConstants } from './constants';
 import { Role } from './guards/role/role.enum';
 import { P } from 'src/base/const/app.const';
+import { isSupplierEnv } from 'src/base/supplier-env';
 
 @Injectable()
 export class AuthService {
@@ -137,6 +138,7 @@ export class AuthService {
     return {
       accessToken: token,
       user: result,
+      supplierEnv: isSupplierEnv(), // admin: prod-д нийлүүлэгчид засах товч харуулахгүй
     };
   }
 

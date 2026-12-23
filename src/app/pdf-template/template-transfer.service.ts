@@ -1,4 +1,10 @@
-import { BadRequestException, HttpException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, EntityTarget } from 'typeorm';
 import * as mime from 'mime-types';
 import { PdfTemplateEntity } from './entities/pdf-template.entity';
@@ -44,7 +50,15 @@ export interface TemplateImportResult {
 }
 
 // Эх орчны мөрийн ID / огноо / хэрэглэгч — шинэ орчинд утгагүй.
-const SKIP = new Set(['id', 'assessmentId', 'isActive', 'createdAt', 'updatedAt', 'createdUser', 'updatedUser']);
+const SKIP = new Set([
+  'id',
+  'assessmentId',
+  'isActive',
+  'createdAt',
+  'updatedAt',
+  'createdUser',
+  'updatedUser',
+]);
 
 /**
  * Studio загварыг (pdf_template) ДАНГААР нь орчин хооронд зөөх (template-bundle.ts).
@@ -62,21 +76,36 @@ export class TemplateTransferService {
   // =========================================================================
   // EXPORT
   // =========================================================================
-  async exportTemplate(templateId: number, opts: { includeFiles?: boolean } = {}): Promise<TemplateBundle> {
-    const t = await this.ds.getRepository(PdfTemplateEntity).findOne({ where: { id: templateId } });
+  async exportTemplate(
+    templateId: number,
+    opts: { includeFiles?: boolean } = {},
+  ): Promise<TemplateBundle> {
+    const t = await this.ds
+      .getRepository(PdfTemplateEntity)
+      .findOne({ where: { id: templateId } });
     if (!t) throw new NotFoundException('Загвар олдсонгүй.');
     const assessmentId = t.assessmentId ?? null;
     const assessment = assessmentId
-      ? (await this.ds.query(`SELECT id, name FROM assessment WHERE id = $1`, [assessmentId]))[0]
+      ? (
+          await this.ds.query(`SELECT id, name FROM assessment WHERE id = $1`, [
+            assessmentId,
+          ])
+        )[0]
       : null;
     const variables = assessmentId
-      ? await this.ds.getRepository(AssessmentVariableEntity).find({ where: { assessmentId }, order: { id: 'ASC' } })
+      ? await this.ds
+          .getRepository(AssessmentVariableEntity)
+          .find({ where: { assessmentId }, order: { id: 'ASC' } })
       : [];
 
     const templateFields = this.fields(PdfTemplateEntity, t);
-    const variableFields = variables.map((v) => this.fields(AssessmentVariableEntity, v));
+    const variableFields = variables.map((v) =>
+      this.fields(AssessmentVariableEntity, v),
+    );
     const ids = questionIdsIn([templateFields, variableFields]);
-    const allQuestions = assessmentId ? await this.questionSigs(assessmentId) : [];
+    const allQuestions = assessmentId
+      ? await this.questionSigs(assessmentId)
+      : [];
     const bundle: TemplateBundle = {
       format: TEMPLATE_BUNDLE_FORMAT,
       version: TEMPLATE_BUNDLE_VERSION,
@@ -90,7 +119,9 @@ export class TemplateTransferService {
       template: { fields: templateFields },
       variables: variableFields.map((fields) => ({ fields })),
       questions: allQuestions.filter((q) => ids.has(q.id)),
-      answerCategories: assessmentId ? await this.answerCategorySigs(assessmentId) : [],
+      answerCategories: assessmentId
+        ? await this.answerCategorySigs(assessmentId)
+        : [],
       files: [],
       missingFiles: [],
     };
@@ -106,7 +137,8 @@ export class TemplateTransferService {
         }
         bundle.files.push({
           key,
-          contentType: (mime.lookup(key) || 'application/octet-stream') as string,
+          contentType: (mime.lookup(key) ||
+            'application/octet-stream') as string,
           base64: buf.toString('base64'),
         });
       }
@@ -126,33 +158,61 @@ export class TemplateTransferService {
     }
     const b = input as TemplateBundle;
     const assessmentId = Number(body?.assessmentId);
-    if (!Number.isInteger(assessmentId) || assessmentId <= 0) throw new BadRequestException('Тест сонгоно уу.');
-    const target = (await this.ds.query(`SELECT id, name FROM assessment WHERE id = $1`, [assessmentId]))[0];
-    if (!target) throw new NotFoundException('Сонгосон тест энэ орчинд олдсонгүй.');
+    if (!Number.isInteger(assessmentId) || assessmentId <= 0)
+      throw new BadRequestException('Тест сонгоно уу.');
+    const target = (
+      await this.ds.query(`SELECT id, name FROM assessment WHERE id = $1`, [
+        assessmentId,
+      ])
+    )[0];
+    if (!target)
+      throw new NotFoundException('Сонгосон тест энэ орчинд олдсонгүй.');
     const activate = body?.activate === true;
-    const varMode: VariableMode = ['upsert', 'missing', 'none'].includes(body?.variables) ? body.variables : 'upsert';
+    const varMode: VariableMode = ['upsert', 'missing', 'none'].includes(
+      body?.variables,
+    )
+      ? body.variables
+      : 'upsert';
     const warnings: string[] = [];
 
     // 1) Асуулт / хариултын ангиллыг тааруулах
-    const qm = matchQuestions(b.questions, await this.questionSigs(assessmentId));
-    const acMap = matchAnswerCategories(b.answerCategories, await this.answerCategorySigs(assessmentId));
+    const qm = matchQuestions(
+      b.questions,
+      await this.questionSigs(assessmentId),
+    );
+    const acMap = matchAnswerCategories(
+      b.answerCategories,
+      await this.answerCategorySigs(assessmentId),
+    );
     const unknownQ = new Set<number>();
-    const remap = <T>(v: T): T => remapWheelAxisIds(remapQuestionTokens(v, qm.map, unknownQ), acMap);
+    const remap = <T>(v: T): T =>
+      remapWheelAxisIds(remapQuestionTokens(v, qm.map, unknownQ), acMap);
     if (qm.unmatched.length) {
       warnings.push(
         `${qm.unmatched.length} асуулт энэ тестэд олдсонгүй — тэдгээрийн {{question[…]}} token хоосон гарна: ` +
           qm.unmatched
             .slice(0, 5)
-            .map((q) => `#${q.id} "${q.name.replace(/<[^>]*>/g, '').slice(0, 40)}"`)
+            .map(
+              (q) =>
+                `#${q.id} "${q.name.replace(/<[^>]*>/g, '').slice(0, 40)}"`,
+            )
             .join(', ') +
           (qm.unmatched.length > 5 ? '…' : ''),
       );
     }
     if (qm.how.position) {
-      warnings.push(`${qm.how.position} асуултыг текстээр биш БАЙРЛАЛААР (бүлэг, дугаар) тааруулсан — шалгана уу.`);
+      warnings.push(
+        `${qm.how.position} асуултыг текстээр биш БАЙРЛАЛААР (бүлэг, дугаар) тааруулсан — шалгана уу.`,
+      );
     }
-    if (b.source.assessmentName && target.name && b.source.assessmentName.trim() !== String(target.name).trim()) {
-      warnings.push(`Эх тест "${b.source.assessmentName}", зорилтот тест "${target.name}" — нэр өөр.`);
+    if (
+      b.source.assessmentName &&
+      target.name &&
+      b.source.assessmentName.trim() !== String(target.name).trim()
+    ) {
+      warnings.push(
+        `Эх тест "${b.source.assessmentName}", зорилтот тест "${target.name}" — нэр өөр.`,
+      );
     }
 
     // 2) Зургууд — transaction-аас өмнө (ижил түлхүүрээр; байгаа бол алгасна)
@@ -166,13 +226,20 @@ export class TemplateTransferService {
         fileRes.existing++;
         continue;
       }
-      await this.files.upload(f.key, f.contentType || 'application/octet-stream', Buffer.from(f.base64, 'base64'), {
-        purpose: 'studio-image',
-      });
+      await this.files.upload(
+        f.key,
+        f.contentType || 'application/octet-stream',
+        Buffer.from(f.base64, 'base64'),
+        {
+          purpose: 'studio-image',
+        },
+      );
       fileRes.written++;
     }
     if (b.missingFiles.length) {
-      warnings.push(`Эх орчинд олдоогүй ${b.missingFiles.length} зураг энд ч харагдахгүй: ${b.missingFiles.slice(0, 5).join(', ')}`);
+      warnings.push(
+        `Эх орчинд олдоогүй ${b.missingFiles.length} зураг энд ч харагдахгүй: ${b.missingFiles.slice(0, 5).join(', ')}`,
+      );
     }
 
     // 3) DB — нэг transaction
@@ -186,8 +253,20 @@ export class TemplateTransferService {
           break;
         }
       }
-      const fields = this.known(PdfTemplateEntity, remap(b.template.fields), warnings, 'pdf_template');
-      const saved = await tRepo.save(tRepo.create({ ...fields, name, assessmentId, isActive: false } as PdfTemplateEntity));
+      const fields = this.known(
+        PdfTemplateEntity,
+        remap(b.template.fields),
+        warnings,
+        'pdf_template',
+      );
+      const saved = await tRepo.save(
+        tRepo.create({
+          ...fields,
+          name,
+          assessmentId,
+          isActive: false,
+        } as PdfTemplateEntity),
+      );
       if (activate) {
         await tRepo.update({ assessmentId }, { isActive: false });
         await tRepo.update({ id: saved.id }, { isActive: true });
@@ -195,9 +274,16 @@ export class TemplateTransferService {
       if (varMode !== 'none') {
         const vRepo = m.getRepository(AssessmentVariableEntity);
         for (const v of b.variables) {
-          const vf = this.known(AssessmentVariableEntity, remap(v.fields), warnings, 'assessment_variable');
+          const vf = this.known(
+            AssessmentVariableEntity,
+            remap(v.fields),
+            warnings,
+            'assessment_variable',
+          );
           const key = String(vf.key).trim();
-          const existing = await vRepo.findOne({ where: { assessmentId, key } });
+          const existing = await vRepo.findOne({
+            where: { assessmentId, key },
+          });
           if (existing && varMode === 'missing') {
             varRes.skipped++;
             continue;
@@ -206,7 +292,13 @@ export class TemplateTransferService {
             await vRepo.update({ id: existing.id }, { ...vf, key });
             varRes.updated++;
           } else {
-            await vRepo.save(vRepo.create({ ...vf, key, assessmentId } as AssessmentVariableEntity));
+            await vRepo.save(
+              vRepo.create({
+                ...vf,
+                key,
+                assessmentId,
+              } as AssessmentVariableEntity),
+            );
             varRes.created++;
           }
         }
@@ -214,8 +306,13 @@ export class TemplateTransferService {
       return saved;
     });
     if (unknownQ.size) {
-      const extra = [...unknownQ].filter((id) => !qm.unmatched.some((q) => q.id === id));
-      if (extra.length) warnings.push(`Эх тестэд ч байгаагүй асуултын ID (хэвээр үлдсэн): ${extra.slice(0, 10).join(', ')}`);
+      const extra = [...unknownQ].filter(
+        (id) => !qm.unmatched.some((q) => q.id === id),
+      );
+      if (extra.length)
+        warnings.push(
+          `Эх тестэд ч байгаагүй асуултын ID (хэвээр үлдсэн): ${extra.slice(0, 10).join(', ')}`,
+        );
     }
     this.logger.log(
       `template import: "${b.source.templateName}" (#${b.source.templateId}) → assessment ${assessmentId} as #${created.id}` +
@@ -230,7 +327,11 @@ export class TemplateTransferService {
         referenced: b.questions.length,
         matched: qm.map.size,
         how: qm.how,
-        unmatched: qm.unmatched.map((q) => ({ id: q.id, name: q.name, categoryName: q.categoryName })),
+        unmatched: qm.unmatched.map((q) => ({
+          id: q.id,
+          name: q.name,
+          categoryName: q.categoryName,
+        })),
       },
       variables: varRes,
       files: fileRes,
@@ -250,21 +351,34 @@ export class TemplateTransferService {
     return questionSigs(rows);
   }
 
-  private async answerCategorySigs(assessmentId: number): Promise<AnswerCategorySig[]> {
+  private async answerCategorySigs(
+    assessmentId: number,
+  ): Promise<AnswerCategorySig[]> {
     const rows = await this.ds.query(
       `SELECT ac.id, ac.name, p.name AS "parentName"
          FROM "questionAnswerCategory" ac LEFT JOIN "questionAnswerCategory" p ON p.id = ac."parentId"
         WHERE ac."assessmentId" = $1 ORDER BY ac.id`,
       [assessmentId],
     );
-    return rows.map((r: any) => ({ id: Number(r.id), name: String(r.name ?? ''), parentName: r.parentName ?? null }));
+    return rows.map((r: any) => ({
+      id: Number(r.id),
+      name: String(r.name ?? ''),
+      parentName: r.parentName ?? null,
+    }));
   }
 
   /** Entity-ийн энгийн баганууд (ID / огноо / assessmentId / isActive-гүй). */
   private fields(entity: EntityTarget<any>, row: any): Fields {
     const out: Fields = {};
     for (const c of this.ds.getMetadata(entity).columns) {
-      if (c.isPrimary || c.isCreateDate || c.isUpdateDate || c.relationMetadata || SKIP.has(c.propertyName)) continue;
+      if (
+        c.isPrimary ||
+        c.isCreateDate ||
+        c.isUpdateDate ||
+        c.relationMetadata ||
+        SKIP.has(c.propertyName)
+      )
+        continue;
       const v = row?.[c.propertyName];
       if (v !== undefined) out[c.propertyName] = v;
     }
@@ -272,11 +386,23 @@ export class TemplateTransferService {
   }
 
   /** Файлын талбаруудаас ЭНЭ серверийн entity-д байгааг л авна (хувилбар зөрүүнд тэсвэртэй). */
-  private known(entity: EntityTarget<any>, fields: Fields, warnings: string[], label: string): Fields {
+  private known(
+    entity: EntityTarget<any>,
+    fields: Fields,
+    warnings: string[],
+    label: string,
+  ): Fields {
     const cols = new Set(
       this.ds
         .getMetadata(entity)
-        .columns.filter((c) => !c.isPrimary && !c.isCreateDate && !c.isUpdateDate && !c.relationMetadata && !SKIP.has(c.propertyName))
+        .columns.filter(
+          (c) =>
+            !c.isPrimary &&
+            !c.isCreateDate &&
+            !c.isUpdateDate &&
+            !c.relationMetadata &&
+            !SKIP.has(c.propertyName),
+        )
         .map((c) => c.propertyName),
     );
     const out: Fields = {};
@@ -285,11 +411,16 @@ export class TemplateTransferService {
       if (cols.has(k)) out[k] = v;
       else if (!SKIP.has(k)) dropped.push(k);
     }
-    if (dropped.length) warnings.push(`Энэ серверт байхгүй талбарыг алгаслаа (${label}): ${dropped.join(', ')}`);
+    if (dropped.length)
+      warnings.push(
+        `Энэ серверт байхгүй талбарыг алгаслаа (${label}): ${dropped.join(', ')}`,
+      );
     return out;
   }
 
-  private async runTx<T>(fn: (m: import('typeorm').EntityManager) => Promise<T>): Promise<T> {
+  private async runTx<T>(
+    fn: (m: import('typeorm').EntityManager) => Promise<T>,
+  ): Promise<T> {
     try {
       return await this.ds.transaction(fn);
     } catch (e: any) {

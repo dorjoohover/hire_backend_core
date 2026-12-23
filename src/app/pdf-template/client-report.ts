@@ -8,17 +8,35 @@ import type { DataSource } from 'typeorm';
  */
 /** График: төрөл → харуулж болох өгөгдөл (эхнийх нь анхдагч). Studio, client-д ижил жагсаалттай. */
 export const CHART_SOURCES = {
-  distribution: ['levels'], bar: ['levels', 'subscales'], hbar: ['levels', 'subscales'], stacked: ['levels'], stacked100: ['levels'],
-  pie: ['levels'], donut: ['levels'], radar: ['subscales', 'levels'], line: ['months', 'months_score'], area: ['months', 'months_score'],
-  histogram: ['score'], boxplot: ['score', 'subscales'], heatmap: ['levels', 'subscales'], bubble: ['score'], combo: ['months'],
+  distribution: ['levels'],
+  bar: ['levels', 'subscales'],
+  hbar: ['levels', 'subscales'],
+  stacked: ['levels'],
+  stacked100: ['levels'],
+  pie: ['levels'],
+  donut: ['levels'],
+  radar: ['subscales', 'levels'],
+  line: ['months', 'months_score'],
+  area: ['months', 'months_score'],
+  histogram: ['score'],
+  boxplot: ['score', 'subscales'],
+  heatmap: ['levels', 'subscales'],
+  bubble: ['score'],
+  combo: ['months'],
 } as const;
 export type ChartType = keyof typeof CHART_SOURCES;
 /** Hire-ийн үр дүнд хэлтэс, албан тушаал ирдэггүй тул бүлэглэлт = сар (УБ). */
 export const CHART_GROUPS = ['month'] as const;
 /** Бүлэглэлт шаарддаг эсэх */
 export const needsGroup = (type: string, source: string) =>
-  ['stacked', 'stacked100', 'heatmap', 'bubble'].includes(type) || (type === 'boxplot' && source === 'score');
-export type ChartSpec = { type: ChartType; source: string; group: (typeof CHART_GROUPS)[number] | null; title: string | null };
+  ['stacked', 'stacked100', 'heatmap', 'bubble'].includes(type) ||
+  (type === 'boxplot' && source === 'score');
+export type ChartSpec = {
+  type: ChartType;
+  source: string;
+  group: (typeof CHART_GROUPS)[number] | null;
+  title: string | null;
+};
 export const MAX_CHARTS = 8;
 
 export type ClientReportConfig = {
@@ -34,9 +52,14 @@ export type ClientReportConfig = {
   charts: ChartSpec[] | null;
 };
 
-const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
-const num = (v: unknown) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const pick = <T extends string>(v: unknown, allowed: readonly T[]): T => (allowed.includes(v as T) ? (v as T) : allowed[0]);
+const str = (v: unknown, max: number) =>
+  typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
+const num = (v: unknown) =>
+  v === null || v === undefined || v === '' || !Number.isFinite(Number(v))
+    ? null
+    : Number(v);
+const pick = <T extends string>(v: unknown, allowed: readonly T[]): T =>
+  allowed.includes(v as T) ? (v as T) : allowed[0];
 
 /** Studio-оос ирсэн тохиргоог (админ ч гэсэн) client руу дамжихаас өмнө хэлбэржүүлнэ. */
 export function cleanClientReport(input: unknown): ClientReportConfig {
@@ -44,25 +67,49 @@ export function cleanClientReport(input: unknown): ClientReportConfig {
   const max = num(o.score?.max);
   const thresholds = (Array.isArray(o.thresholds) ? o.thresholds : [])
     .map((t: any) => ({ from: num(t?.from), label: str(t?.label, 100) }))
-    .filter((t: any): t is { from: number; label: string } => t.from !== null && !!t.label)
+    .filter(
+      (t: any): t is { from: number; label: string } =>
+        t.from !== null && !!t.label,
+    )
     .sort((a: any, b: any) => a.from - b.from)
-    .filter((t: any, i: number, a: any[]) => i === 0 || a[i - 1].from !== t.from)
+    .filter(
+      (t: any, i: number, a: any[]) => i === 0 || a[i - 1].from !== t.from,
+    )
     .slice(0, 20);
   return {
     hidden: o.hidden === true,
     title: str(o.title, 200),
     description: str(o.description, 2000),
-    levels: o.levels ? { chart: pick(o.levels.chart, ['hbar', 'bar', 'pie'] as const) } : null,
-    score: o.score ? { max: max !== null && max > 0 ? max : null, unit: str(o.score.unit, 20) } : null,
-    subscales: o.subscales ? { chart: pick(o.subscales.chart, ['radar', 'bar'] as const) } : null,
+    levels: o.levels
+      ? { chart: pick(o.levels.chart, ['hbar', 'bar', 'pie'] as const) }
+      : null,
+    score: o.score
+      ? {
+          max: max !== null && max > 0 ? max : null,
+          unit: str(o.score.unit, 20),
+        }
+      : null,
+    subscales: o.subscales
+      ? { chart: pick(o.subscales.chart, ['radar', 'bar'] as const) }
+      : null,
     thresholds,
     charts: Array.isArray(o.charts)
       ? o.charts
-          .filter((c: any) => c && Object.prototype.hasOwnProperty.call(CHART_SOURCES, c.type))
+          .filter(
+            (c: any) =>
+              c && Object.prototype.hasOwnProperty.call(CHART_SOURCES, c.type),
+          )
           .slice(0, MAX_CHARTS)
           .map((c: any): ChartSpec => {
             const source = pick(c.source, CHART_SOURCES[c.type as ChartType]);
-            return { type: c.type, source, group: needsGroup(c.type, source) ? pick(c.group, CHART_GROUPS) : null, title: str(c.title, 100) };
+            return {
+              type: c.type,
+              source,
+              group: needsGroup(c.type, source)
+                ? pick(c.group, CHART_GROUPS)
+                : null,
+              title: str(c.title, 100),
+            };
           })
       : null,
   };
@@ -84,15 +131,30 @@ export async function clientReportData(ds: DataSource, assessmentId: number) {
               WHERE e."assessmentId" = $1 AND r."parentId" IS NULL ORDER BY r.id DESC LIMIT 300) r`,
     [assessmentId],
   );
-  return row as { results: number; levels: boolean; score: boolean; subscales: boolean };
+  return row as {
+    results: number;
+    levels: boolean;
+    score: boolean;
+    subscales: boolean;
+  };
 }
 
 export async function getClientReport(ds: DataSource, assessmentId: number) {
-  const [row] = await ds.query(`SELECT config FROM assessment_client_report WHERE "assessmentId" = $1`, [assessmentId]);
-  return { config: (row?.config as ClientReportConfig) ?? null, data: await clientReportData(ds, assessmentId) };
+  const [row] = await ds.query(
+    `SELECT config FROM assessment_client_report WHERE "assessmentId" = $1`,
+    [assessmentId],
+  );
+  return {
+    config: (row?.config as ClientReportConfig) ?? null,
+    data: await clientReportData(ds, assessmentId),
+  };
 }
 
-export async function saveClientReport(ds: DataSource, assessmentId: number, input: unknown) {
+export async function saveClientReport(
+  ds: DataSource,
+  assessmentId: number,
+  input: unknown,
+) {
   const config = cleanClientReport(input);
   await ds.query(
     `INSERT INTO assessment_client_report ("assessmentId", config, "updatedAt") VALUES ($1, $2, now())
@@ -102,5 +164,9 @@ export async function saveClientReport(ds: DataSource, assessmentId: number, inp
   return { config };
 }
 
-export const listClientReports = (ds: DataSource): Promise<{ assessmentId: number; config: ClientReportConfig }[]> =>
-  ds.query(`SELECT "assessmentId", config FROM assessment_client_report ORDER BY "assessmentId"`);
+export const listClientReports = (
+  ds: DataSource,
+): Promise<{ assessmentId: number; config: ClientReportConfig }[]> =>
+  ds.query(
+    `SELECT "assessmentId", config FROM assessment_client_report ORDER BY "assessmentId"`,
+  );

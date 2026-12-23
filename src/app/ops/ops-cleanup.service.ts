@@ -213,14 +213,16 @@ export class OpsCleanupService {
     // 2) Алгасах шалтгаанууд
     const skipped = new Map<string, Skip['reason']>();
     if (allCodes.length) {
+      // hire_report "updatedAt"-ийг DB-ийн now()-оор (TZ-гүй) бичдэг тул шинэ эсэхийг DB дээр харьцуулна —
+      // JS-ээр уншвал Node / DB-ийн цагийн бүс зөрөхөд (жиш +08 vs UTC) 8 цаг зөрнө.
       const logs = await this.ds.query(
-        `SELECT DISTINCT ON (code) code, status, "updatedAt" FROM report_logs
-         WHERE code = ANY($1::varchar[]) ORDER BY code, "updatedAt" DESC`,
-        [allCodes],
+        `SELECT DISTINCT ON (code) code, status, "updatedAt" > now() - $2::int * interval '1 millisecond' AS fresh
+           FROM report_logs WHERE code = ANY($1::varchar[]) ORDER BY code, "updatedAt" DESC`,
+        [allCodes, OPS_STALE_MS],
       );
       for (const l of logs) {
-        const fresh = Date.now() - new Date(l.updatedAt).getTime() < OPS_STALE_MS;
-        if (IN_FLIGHT.includes(l.status) && fresh) skipped.set(l.code, 'in-progress-report');
+        if (IN_FLIGHT.includes(l.status) && l.fresh)
+          skipped.set(l.code, 'in-progress-report');
       }
       if (!n.force) {
         for (const e of exams) {

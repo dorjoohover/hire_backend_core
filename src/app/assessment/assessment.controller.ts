@@ -179,7 +179,7 @@ export class AssessmentController {
     if (!id) throw new BadRequestException('supplier=<хэрэглэгчийн id>');
     return this.assessmentService.supplierStats(id);
   }
-  // Тест устгах — ЗӨВХӨН super admin. RolesGuard нь admin app-ийн admin / tester-ийг
+
   /** Тооцоо: сарын борлуулалт / ногдох дүн (хаасан бол хадгалсан), шилжүүлэг, үлдэгдэл. Admin: ?supplier=<id>. */
   @Roles(Role.supplier, Role.super_admin, Role.admin, Role.tester)
   @Perm('payments.manage')
@@ -205,6 +205,17 @@ export class AssessmentController {
     return this.assessmentService.closeSupplierMonth(+body?.supplier, body?.month, +user['id']);
   }
 
+  /** Body: { supplier, month } — хаасан сарыг дахин нээнэ (алдаатай хаасан үед). */
+  @ADMINS()
+  @Perm('payments.manage')
+  @Post('supplier/reopen')
+  reopenSupplierMonth(@Body() body: { supplier: number; month: string }) {
+    return this.assessmentService.reopenSupplierMonth(
+      +body?.supplier,
+      body?.month,
+    );
+  }
+
   /** Body: { supplier, amount, paidAt: 'YYYY-MM-DD', note? } — нийлүүлэгчид шилжүүлсэн мөнгө. */
   @ADMINS()
   @Perm('payments.manage')
@@ -220,6 +231,7 @@ export class AssessmentController {
     return this.assessmentService.removeSupplierPayout(+id);
   }
 
+  // Тест устгах — ЗӨВХӨН super admin. RolesGuard нь admin app-ийн admin / tester-ийг
   // @Roles-оос үл хамааран нэвтрүүлдэг тул энд шууд шалгана.
   @Roles(Role.super_admin)
   @Delete(':id')
