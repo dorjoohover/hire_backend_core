@@ -557,4 +557,24 @@ LEFT JOIN "questionAnswerCategory" mcat ON mcat.id = m."categoryId"`,
     config JSONB NOT NULL,
     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  // Тест бүрийн статистикийн хэмжүүр (Studio «📈 Статистик») — src/app/exam/statistics.ts
+  `CREATE TABLE IF NOT EXISTS assessment_statistics (
+    "assessmentId" INTEGER PRIMARY KEY,
+    config JSONB NOT NULL,
+    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  // v1.4.1 Купон: байгууллага / хэрэглэгчид олгосон үнэгүй тестийн эрх (src/app/coupon).
+  `CREATE TABLE IF NOT EXISTS coupon (
+     id SERIAL PRIMARY KEY,
+     owner INT NOT NULL,
+     items JSONB NOT NULL,
+     total INT,
+     "expiresAt" TIMESTAMPTZ,
+     active BOOLEAN NOT NULL DEFAULT true,
+     "createdBy" INT NOT NULL,
+     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_coupon_owner ON coupon (owner)`,
+  `ALTER TABLE "userService"
+   ADD COLUMN IF NOT EXISTS "couponId" INTEGER`,
 ];

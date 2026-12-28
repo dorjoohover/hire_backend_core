@@ -119,12 +119,12 @@ export class ReportAccessService {
     // 'organization-paid' чөлөөлөлт ХАСАГДСАН. Байгууллага өөрөө (дээрх `staff`) үнэгүй.
     const ownerIsOrganization = +exam?.service?.user?.role === ORGANIZATION;
 
-    // Тестийг ӨӨРӨӨ (оролцогч = худалдан авагч) мөнгө төлж авсан бол тайлангийн төлбөрийг ДАХИН авахгүй
+    // Тестийг ӨӨРӨӨ (оролцогч = худалдан авагч) мөнгө төлж эсвэл купоноор авсан бол тайлангийн төлбөрийг ДАХИН авахгүй
     // (давхар төлбөрөөс сэргийлнэ). Байгууллагын wallet-аар төлсөн service энд ОРОХГҮЙ — тэр нь
     // оролцогчийн төлбөр биш (`ownerIsOrganization`).
     if (
       !ownerIsOrganization &&
-      +(exam?.service?.price ?? 0) > 0 &&
+      (+(exam?.service?.price ?? 0) > 0 || exam?.service?.couponId != null) &&
       +(exam?.service?.status ?? 0) === PaymentStatus.SUCCESS
     ) {
       return 'test-purchased';

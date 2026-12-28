@@ -1,4 +1,5 @@
 import { workers } from 'src/base/core-role';
+import { CouponModule } from '../coupon/coupon.module';
 import { ReportPipelineModule } from '../report/report-pipeline.module';
 import { MessageDraftDao } from './message-draft.dao';
 import { MessageScheduleDao } from './message-schedule.dao';
@@ -48,6 +49,7 @@ import { QuestionAnswerViewService } from '../question/question-answer-view.serv
 @Module({
   imports: [
     ReportPipelineModule, // v1.3.0 (ReportService / OpsService-д хэрэгтэй)
+    CouponModule,
     HttpModule,
     JwtModule.register({
       secret: jwtConstants.secret,

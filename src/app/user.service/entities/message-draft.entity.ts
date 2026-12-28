@@ -18,7 +18,7 @@ export class MessageDraftEntity {
   @Column({ length: 120 })
   name: string;
 
-  /** inviteEmail | inviteSms | remindEmail | remindSms */
+  /** inviteEmail | inviteSms | remindEmail | remindSms | couponEmail */
   @Column({ length: 16 })
   type: string;
 

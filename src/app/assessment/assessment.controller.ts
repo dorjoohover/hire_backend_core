@@ -138,6 +138,18 @@ export class AssessmentController {
     return this.assessmentService.update(+id, dto, user['id']);
   }
 
+  /** Body: { supplier, month } — хаасан сарыг дахин нээнэ (алдаатай хаасан үед). */
+  // `:id/reopen`-оос ӨМНӨ — эс бөгөөс POST supplier/reopen тэнд орж admin-д 403 өгнө.
+  @ADMINS()
+  @Perm('payments.manage')
+  @Post('supplier/reopen')
+  reopenSupplierMonth(@Body() body: { supplier: number; month: string }) {
+    return this.assessmentService.reopenSupplierMonth(
+      +body?.supplier,
+      body?.month,
+    );
+  }
+
   /** №7: нийлүүлэгч тестээ хянуулахаар илгээнэ (ноорог / буцаагдсан → review). */
   @Roles(Role.supplier)
   @SupplierScope('assessment:param')
@@ -203,17 +215,6 @@ export class AssessmentController {
   @Post('supplier/close')
   closeSupplierMonth(@Body() body: { supplier: number; month: string }, @Request() { user }) {
     return this.assessmentService.closeSupplierMonth(+body?.supplier, body?.month, +user['id']);
-  }
-
-  /** Body: { supplier, month } — хаасан сарыг дахин нээнэ (алдаатай хаасан үед). */
-  @ADMINS()
-  @Perm('payments.manage')
-  @Post('supplier/reopen')
-  reopenSupplierMonth(@Body() body: { supplier: number; month: string }) {
-    return this.assessmentService.reopenSupplierMonth(
-      +body?.supplier,
-      body?.month,
-    );
   }
 
   /** Body: { supplier, amount, paidAt: 'YYYY-MM-DD', note? } — нийлүүлэгчид шилжүүлсэн мөнгө. */

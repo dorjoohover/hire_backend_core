@@ -134,7 +134,7 @@ export class UserDao {
   };
 
   getAll = async (pg: PaginationDto) => {
-    const { page, limit, role, email, orgName, orgRegister, firstname } = pg;
+    const { page, limit, role, email, orgName, orgRegister, firstname, q } = pg;
     let where: any = {};
 
     if (role == 35) {
@@ -170,8 +170,18 @@ export class UserDao {
     if (orgRegister) {
       where.organizationRegisterNumber = orgRegister;
     }
+    // Нэг талбараар бүгдээс нь: байгууллага, овог нэр, и-мэйл, утас.
+    if (q?.trim()) {
+      where.id = Raw(
+        (alias) =>
+          `${alias} IN (SELECT u.id FROM users u WHERE CONCAT_WS(' ', u."organizationName", u.lastname, u.firstname, u.email, u.phone) ILIKE :q)`,
+        { q: `%${q.trim()}%` },
+      );
+    }
     const [data, count] = await this._db.findAndCount({
       where: where,
+      // Эрэмбэгүй бол хуудас хооронд мөр давхардаж / алгасаж болно.
+      order: { id: 'DESC' },
       take: limit,
       skip: (page - 1) * limit,
     });

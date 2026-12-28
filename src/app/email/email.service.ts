@@ -69,6 +69,11 @@ export class EmailService {
   }
   public async resend(id: number, type: EmailLogType) {
     const log = await this.maillog.findOne(id);
+    const coupon = /^coupon-(\d+)$/.exec(log?.code ?? '');
+    if (coupon) {
+      await this.userService.sendCouponMail(+coupon[1]);
+      return;
+    }
 
     if (type == EmailLogType.REPORT) {
       await this.answer.createReport(log.code);
@@ -122,7 +127,10 @@ export class EmailService {
     phone: string;
     code: string;
     id?: number;
-    assessment: AssessmentEntity;
+    /** Купоны мэйлд байхгүй. */
+    assessment?: AssessmentEntity;
+    link?: string;
+    tests?: string[];
     /** Admin-ийн драфтаас бөглөгдсөн HTML. */
     body: string;
     subject?: string;
@@ -467,7 +475,12 @@ export class EmailService {
     email: string;
     password?: string;
     code: string;
-    assessment: AssessmentEntity;
+    /** Купоны мэйлд байхгүй. */
+    assessment?: AssessmentEntity;
+    /** Товчны холбоос (байхгүй бол /exam/<code>). */
+    link?: string;
+    /** {tests} блокын мөрүүд (купон). */
+    tests?: string[];
     /** Драфтаас бөглөгдсөн HTML (текст хувьсагч орлуулсан). */
     body: string;
     /** Товчны текст (байхгүй бол "🎯  Тест өгөх"). */
@@ -475,8 +488,9 @@ export class EmailService {
     /** Логоны file id (байхгүй бол Hire.mn-ийн лого). */
     logo?: string;
   }) {
-    const { body, button, logo, password, email, isNewUser, code, assessment } =
+    const { body, button, logo, password, email, isNewUser, code, tests } =
       input;
+    const assessment = input.assessment ?? ({} as AssessmentEntity);
     const web = (process.env.WEB || 'https://hire.mn').replace(/\/$/, '');
     const logoSrc = logo
       ? `${web}/api/file/${encodeURIComponent(logo)}`
@@ -510,13 +524,21 @@ export class EmailService {
       button: `<table cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 15px auto;">
           <tr>
             <td bgcolor="#ff5000" style="background-color: #ff5000; border-radius: 8px;">
-              <a href="${web}/exam/${code}"
+              <a href="${escapeHtml(input.link ?? `${web}/exam/${code}`)}"
                 style="display: inline-block; padding: 16px 40px; background-color: #ff5000; border: 1px solid #ff5000; font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 800; color: #ffffff; text-decoration: none; border-radius: 8px; text-transform: uppercase; letter-spacing: 0.5px;"
               ><span style="color: #ffffff;">${button ? escapeHtml(button) : '🎯  Тест өгөх'}</span></a>
             </td>
           </tr>
         </table>`,
-      testInfo: box(
+      ...(tests && {
+        tests: box(
+          'background-color: rgb(255, 249, 178); padding: 15px; border-left: 4px solid rgb(255, 213, 0);',
+          tests
+            .map((t) => `<p style="color: #333333; margin: 0 0 6px 0; font-size: 14px; line-height: 1.5; font-weight: 600;">${escapeHtml(t)}</p>`)
+            .join(''),
+        ),
+      }),
+      testInfo: !input.assessment ? '' : box(
         'background-color: rgb(255, 249, 178); padding: 15px; border-left: 4px solid rgb(255, 213, 0);',
         `<h3 style="color: #ff5000; margin: 0 0 10px 0; font-size: 16px;">${assessment.name} тестийн тухай</h3>
          <p style="color: #333333; margin: 0 0 10px 0; font-size: 14px; line-height: 1.5;">${assessment.description}</p>

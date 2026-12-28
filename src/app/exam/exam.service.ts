@@ -760,6 +760,11 @@ export class ExamService extends BaseService {
     return csv;
   }
 
+  /** Байгууллагын өөрийн оролцогчдын нэгтгэл — зөвхөн owner-ийн худалдан авалтаар (statistics.ts). */
+  public statistics(assessment: number, owner: number) {
+    return this.dao.statistics(assessment, owner);
+  }
+
   public async findByAdmin(pg: PaginationDto) {
     let [res, count] = await this.dao.findByAdmin(pg);
     res = await Promise.all(

@@ -284,6 +284,14 @@ export class ExamController {
     return this.examService.rawAnswersCsv(assessment);
   }
 
+  /** Нэвтэрсэн хэрэглэгчийн ӨӨРИЙН худалдан авсан тестийн бүх оролцогчийн нэгтгэл + хүн бүрийн оноо, түвшин. */
+  @Roles(Role.organization, Role.client, Role.admin, Role.super_admin, Role.tester)
+  @Perm('reports.view')
+  @Get('statistics/:assessment')
+  statistics(@Param('assessment', ParseIntPipe) assessment: number, @Request() { user }) {
+    return this.examService.statistics(assessment, +user['id']);
+  }
+
   @Roles(Role.admin, Role.tester, Role.super_admin)
   @Perm('reports.view')
   @Get('all/:limit/:page')

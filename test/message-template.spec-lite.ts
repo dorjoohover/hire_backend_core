@@ -99,7 +99,7 @@ const svc = new UserServiceService(
   const pv: any = await svc.previewDraft({ type: 'inviteEmail', subject: 'Урилга: {test}', body: '<p>{firstname}</p>' });
   check('S7 preview мэйл: жишээ утгаар бөглөнө', [pv.subject, pv.html], ['Урилга: DISC зан төлөвийн тест', '<html><p>Болд</p></html>']);
   const ps: any = await svc.previewDraft({ type: 'inviteSms' });
-  check('S9 и-мэйл: {button}/{link}-гүй драфт', await err(() => svc.saveDraft({ name: 'x', type: 'inviteEmail', body: '<p>Сайн уу</p>' })), 'И-мэйлд тест өгөх товч {button} эсвэл холбоос {link} заавал байх ёстой.');
+  check('S9 и-мэйл: {button}/{link}-гүй драфт', await err(() => svc.saveDraft({ name: 'x', type: 'inviteEmail', body: '<p>Сайн уу</p>' })), 'И-мэйлд товч {button} эсвэл холбоос {link} заавал байх ёстой.');
   const d3: any = await svc.saveDraft({ name: 'x', type: 'inviteEmail', body: '{button}', button: ' Эхлэх ', logo: 'f.png' });
   check('S10 товч / лого хадгалагдана (trim)', [d3.button, d3.logo, d1.button], ['Эхлэх', 'f.png', null]);
 
@@ -133,6 +133,8 @@ const svc = new UserServiceService(
   const h5 = render(fillHtml(DEFAULT_TEMPLATES.inviteEmail, {}), { isNewUser: true, password: 'Pw1' });
   check('E12 default урилга шинэ хэрэглэгчид: ногоон хэсэг, и-мэйл, нууц үг', [h5.includes('Hire.mn-д тавтай морил'), h5.includes('<strong>e@x.mn</strong>'), h5.includes('<strong>Pw1</strong>')], [true, true, true]);
   check('S8 preview SMS: default + урт', [ps.text.startsWith('Hire HHK:'), ps.length <= 160], [true, true]);
+  const cp: any = await new UserServiceService(...([,,,,,,, es] as unknown as ConstructorParameters<typeof UserServiceService>)).previewDraft({ type: 'couponEmail' });
+  check('E13 купоны мэйл: товч → купоны хуудас, тестүүд, үлдсэн хувьсагчгүй', [cp.subject, cp.html.includes('href="https://hire.mn/me?tab=coupons"'), cp.html.includes('Купон ашиглах'), cp.html.includes('MBTI'), /\{\/?\w+\}/.test(cp.html.slice(cp.html.indexOf('<body'))), cp.html.includes('undefined')], ['Танд тестийн купон ирлээ', true, true, true, false, false]);
   // Байгууллага илгээх үедээ загвар сонгоно (d1 идэвхгүй болсон, d2 идэвхтэй).
   await svc.remind({ codes: ['D'], email: true, emailDraft: d1.id });
   check('P1 сонгосон загвар идэвхтэйг давна', mail[mail.length - 1].body.startsWith('<p>Сайн уу'), true);

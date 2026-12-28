@@ -36,6 +36,7 @@ import { ReportAccessModule } from './app/report-access/report-access.module';
 import { OpsModule } from './app/ops/ops.module';
 import { MediaModule } from './app/media/media.module';
 import { MonitorModule } from './app/monitor/monitor.module';
+import { CouponModule } from './app/coupon/coupon.module';
 import { AssessmentTransferModule } from './app/assessment-transfer/assessment-transfer.module';
 import { AuditLogModule } from './app/audit-log/audit-log.module';
 import { OrgApiModule } from './app/org-api/org-api.module';
@@ -84,6 +85,7 @@ import { OrgApiModule } from './app/org-api/org-api.module';
     AssessmentTransferModule,
     AuditLogModule, // v1.5.0: admin үйлдлийн лог + /audit-log
     OrgApiModule, // v1.5.0: байгууллагын API (X-Api-Key)
+    CouponModule,
   ],
   controllers: [AppController],
   providers: [

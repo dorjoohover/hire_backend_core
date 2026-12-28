@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { assessmentStatistics } from '../statistics';
 import {
   Between,
   DataSource,
@@ -86,6 +87,9 @@ export class ExamDao {
   ) {
     this.db = this.dataSource.getRepository(ExamEntity);
   }
+
+  statistics = (assessment: number, owner: number) =>
+    assessmentStatistics(this.dataSource, assessment, { owner });
 
   create = async (dto: CreateExamDto, user?: UserEntity) => {
     const res = this.db.create({

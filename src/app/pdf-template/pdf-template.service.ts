@@ -11,6 +11,7 @@ import { AssessmentDao } from '../assessment/dao/assessment.dao';
 import { normalizeSkipVariableRules } from './skip-variable';
 import { DataSource } from 'typeorm';
 import { getClientReport, saveClientReport } from './client-report';
+import { assessmentStatistics, getStatConfig, saveStatConfig } from '../exam/statistics';
 import { QuestionStatus } from 'src/base/constants';
 
 // "AI Data" tab-ийн "Хувьсагчаас" талбарууд aiJsonData дотор {{custom.<key>}}
@@ -146,6 +147,18 @@ export class PdfTemplateService {
   saveClientReport(assessmentId: number, config: unknown) {
     if (!assessmentId) throw new HttpException('assessmentId шаардлагатай.', HttpStatus.BAD_REQUEST);
     return saveClientReport(this.ds, assessmentId, config);
+  }
+
+  // Studio «📈 Статистик» — байгууллагын татах нэгтгэлийн хэмжүүрүүд; preview = сүүлийн 300 шалгалтаар (exam/statistics.ts).
+  async getStatistics(assessmentId: number) {
+    if (!assessmentId) return { config: null, preview: null };
+    const { people: _people, ...preview } = await assessmentStatistics(this.ds, assessmentId, { limit: 300 });
+    return { config: await getStatConfig(this.ds, assessmentId), preview };
+  }
+
+  saveStatistics(assessmentId: number, config: unknown) {
+    if (!assessmentId) throw new HttpException('assessmentId шаардлагатай.', HttpStatus.BAD_REQUEST);
+    return saveStatConfig(this.ds, assessmentId, config);
   }
 
   // Studio-ийн "Хэрэглэгчийн variable" — тухайн assessment дээр хэрэглэгчийн
