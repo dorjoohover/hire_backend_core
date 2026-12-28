@@ -464,4 +464,19 @@ LEFT JOIN "questionAnswerCategory" mcat ON mcat.id = m."categoryId"`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_purpose ON media_object (purpose, kind)`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_exam ON media_object ("examCode") WHERE "examCode" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS idx_media_object_pending ON media_object ("createdAt") WHERE status = 'pending'`,
+
+  // v1.4.1 Купон: байгууллага / хэрэглэгчид олгосон үнэгүй тестийн эрх (src/app/coupon).
+  `CREATE TABLE IF NOT EXISTS coupon (
+     id SERIAL PRIMARY KEY,
+     owner INT NOT NULL,
+     items JSONB NOT NULL,
+     total INT,
+     "expiresAt" TIMESTAMPTZ,
+     active BOOLEAN NOT NULL DEFAULT true,
+     "createdBy" INT NOT NULL,
+     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_coupon_owner ON coupon (owner)`,
+  `ALTER TABLE "userService"
+   ADD COLUMN IF NOT EXISTS "couponId" INTEGER`,
 ];

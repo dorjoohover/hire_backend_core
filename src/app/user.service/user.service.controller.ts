@@ -5,6 +5,7 @@ import {
   Body,
   Patch,
   Param,
+  ParseIntPipe,
   Delete,
   Request,
   HttpException,
@@ -150,6 +151,14 @@ export class UserServiceController {
   @ApiParam({ name: 'id' })
   deleteDraft(@Param('id') id: string) {
     return this.userServiceService.deleteDraft(+id);
+  }
+
+  /** Купон эзэмшигчид мэйл. emailDraft: сонгосон загвар (байхгүй бол идэвхтэй / үндсэн). */
+  @Roles(...Admins)
+  @Post('coupon/:id/mail')
+  @ApiParam({ name: 'id' })
+  sendCouponMail(@Param('id', ParseIntPipe) id: number, @Body() dto: { emailDraft?: number }) {
+    return this.userServiceService.sendCouponMail(id, dto);
   }
 
   @Post('exam')

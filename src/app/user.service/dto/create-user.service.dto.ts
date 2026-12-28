@@ -57,7 +57,7 @@ export class SendLinkToEmails {
 export class MessageDraftDto {
   @ApiProperty({ required: false })
   name?: string;
-  /** inviteEmail | inviteSms | remindEmail | remindSms */
+  /** inviteEmail | inviteSms | remindEmail | remindSms | couponEmail */
   @ApiProperty({ required: false })
   type?: string;
   @ApiProperty({ required: false })

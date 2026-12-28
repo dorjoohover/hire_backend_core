@@ -41,6 +41,10 @@ export class UserServiceEntity {
   @Column({ nullable: true, type: 'boolean' })
   showResult: boolean | null;
 
+  /** Купоноор авсан эрх (price 0 боловч "үнэгүй тест" БИШ: квот үйлчилнэ, тайлан нээлттэй). */
+  @Column({ nullable: true, type: 'int' })
+  couponId: number | null;
+
   @ManyToOne(() => UserEntity, (user) => user.services)
   user: UserEntity;
   @ManyToOne(() => AssessmentEntity, (assessment) => assessment.services, {

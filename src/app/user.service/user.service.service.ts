@@ -40,6 +40,8 @@ import { EmailService } from '../email/email.service';
 import { AuthService } from 'src/auth/auth.service';
 import { effectiveShowResult } from './show-result';
 import {
+  COUPON_BUTTON,
+  couponLink,
   DEFAULT_SUBJECTS,
   DEFAULT_TEMPLATES,
   fillHtml,
@@ -54,8 +56,10 @@ import {
   normalizePhone,
   smsError,
   toSmsText,
+  ubDateTime,
   VAR_RE,
 } from './message-template';
+import { CouponService } from '../coupon/coupon.service';
 import { MessageDraftDao } from './message-draft.dao';
 import { MessageScheduleDao } from './message-schedule.dao';
 import { MessageDraftEntity } from './entities/message-draft.entity';
@@ -92,6 +96,7 @@ export class UserServiceService extends BaseService {
     private authService: AuthService,
     private drafts: MessageDraftDao,
     private schedules?: MessageScheduleDao,
+    private coupons?: CouponService,
   ) {
     super();
   }
@@ -571,7 +576,7 @@ export class UserServiceService extends BaseService {
 
   /** Admin-ий идэвхтэй драфтууд; илгээгч өөр загвар сонгосон бол түүгээр солино. */
   private async chooseDrafts(
-    kind: 'invite' | 'remind',
+    kind: 'invite' | 'remind' | 'coupon',
     pick: { emailDraft?: number; smsDraft?: number },
   ) {
     const drafts = await this.drafts.getActive();
@@ -603,12 +608,6 @@ export class UserServiceService extends BaseService {
   ) {
     const org = exam.service?.user;
     const active = opts.drafts;
-    // Контейнер UTC байж болно → Улаанбаатарын цагаар ("2026-10-30 18:00:00").
-    const [year, month, day, hour, minute] = exam.endDate
-      ? new Date(exam.endDate)
-          .toLocaleString('sv-SE', { timeZone: 'Asia/Ulaanbaatar' })
-          .split(/[-\s:]/)
-      : ['', '', '', '', ''];
     const vars = {
       lastname: exam.lastname ?? '',
       firstname: exam.firstname ?? '',
@@ -617,7 +616,7 @@ export class UserServiceService extends BaseService {
         org?.organizationName ||
         [org?.lastname, org?.firstname].filter(Boolean).join(' '),
       test: exam.assessment?.name ?? exam.assessmentName ?? '',
-      deadline: exam.endDate ? `${year}.${month}.${day} ${hour}:${minute}` : '',
+      deadline: exam.endDate ? ubDateTime(exam.endDate) : '',
       link: examLink(exam.code),
     };
 
@@ -648,6 +647,52 @@ export class UserServiceService extends BaseService {
         renderSms(this.draftBody(active, `${kind}Sms`), vars),
       );
     }
+  }
+
+  /** Купон эзэмшигчид мэдэгдэх мэйл; холбоос / товч нь web-ийн купоны хуудас руу. */
+  public async sendCouponMail(id: number, pick: { emailDraft?: number } = {}) {
+    const [coupon] = await this.coupons.list({ id });
+    if (!coupon) throw new HttpException('Купон олдсонгүй.', HttpStatus.NOT_FOUND);
+    if (coupon.status !== 'active')
+      throw new HttpException('Идэвхгүй купоны мэйл илгээх боломжгүй.', HttpStatus.BAD_REQUEST);
+    const owner = coupon.owner;
+    // Утсаар бүртгүүлсэн хүний `<утас>@hire.mn` нь зохиомол хаяг.
+    if (!owner.email || /^\d+@hire\.mn$/.test(owner.email))
+      throw new HttpException('Эзэмшигч и-мэйл хаяггүй байна.', HttpStatus.BAD_REQUEST);
+
+    const draft = (await this.chooseDrafts('coupon', pick)).couponEmail;
+    const name =
+      owner.organizationName ||
+      [owner.lastname, owner.firstname].filter(Boolean).join(' ') ||
+      owner.email;
+    const vars = {
+      name,
+      deadline: coupon.expiresAt ? `${ubDateTime(coupon.expiresAt)} хүртэл` : 'Хугацаагүй',
+      link: couponLink(),
+    };
+    await this.mailer.sendInvitation({
+      code: `coupon-${id}`,
+      email: owner.email,
+      firstname: owner.firstname,
+      lastname: owner.lastname,
+      phone: owner.phone,
+      visible: true,
+      isNewUser: false,
+      body: fillHtml(draft?.body?.trim() ? draft.body : DEFAULT_TEMPLATES.couponEmail, vars),
+      subject: fillTemplate(draft?.subject || DEFAULT_SUBJECTS.coupon, vars),
+      button: draft?.button || COUPON_BUTTON,
+      logo: draft?.logo,
+      link: vars.link,
+      tests: [
+        ...coupon.items.map((i) =>
+          coupon.total == null ? `${i.name} — ${i.remaining} эрх` : i.name,
+        ),
+        ...(coupon.total == null
+          ? []
+          : [`Дээрх тестүүдээс нийт ${coupon.items[0].remaining} эрх`]),
+      ],
+    });
+    return { email: owner.email };
   }
 
   // ── Admin "Мэйлийн загвар" ─────────────────────────────────────────────
@@ -716,7 +761,7 @@ export class UserServiceService extends BaseService {
     const logo = isEmail ? String(dto?.logo ?? '').trim() : '';
     if (logo.length > 255) throw bad('Логоны холбоос хэт урт байна.');
     if (isEmail && !/\{(button|link)\}/.test(body))
-      throw bad('И-мэйлд тест өгөх товч {button} эсвэл холбоос {link} заавал байх ёстой.');
+      throw bad('И-мэйлд товч {button} эсвэл холбоос {link} заавал байх ёстой.');
     if (body.includes('{/account}') && !/\{account\}[\s\S]*\{\/account\}/.test(body))
       throw bad('Шинэ хэрэглэгчийн хэсэг {account} … {/account} дарааллаар байх ёстой.');
     if (!isEmail) {
@@ -759,13 +804,19 @@ export class UserServiceService extends BaseService {
     const type = TEMPLATE_KEYS.includes(dto?.type as any)
       ? (dto.type as keyof MessageTemplates)
       : 'inviteEmail';
-    const vars = this.sampleVars();
+    const kind = type.replace(/(Email|Sms)$/, '') as keyof typeof DEFAULT_SUBJECTS;
+    const coupon = kind === 'coupon';
+    const vars = {
+      ...this.sampleVars(),
+      ...(coupon
+        ? { name: 'Hire ХХК', deadline: '2026.12.31 23:59 хүртэл', link: couponLink() }
+        : {}),
+    };
     const body = typeof dto?.body === 'string' && dto.body.trim() ? dto.body : DEFAULT_TEMPLATES[type];
     if (!type.endsWith('Email')) {
       const text = renderSms(body, vars);
       return { text, length: text.length, max: SMS_MAX };
     }
-    const kind = type === 'remindEmail' ? 'remind' : 'invite';
     return {
       subject: fillTemplate(dto?.subject?.trim() || DEFAULT_SUBJECTS[kind], vars),
       html: this.mailer.previewInvitation({
@@ -782,7 +833,10 @@ export class UserServiceService extends BaseService {
           advice: '<p>Асуумжид хариулах заавар энд харагдана.</p>',
         } as any,
         body: fillHtml(body, vars),
-        button: dto?.button?.trim(),
+        button: dto?.button?.trim() || (coupon ? COUPON_BUTTON : undefined),
+        ...(coupon
+          ? { link: vars.link, tests: [`${vars.test} — 10 эрх`, 'MBTI зан төлөвийн тест — 10 эрх'] }
+          : {}),
         logo: dto?.logo?.trim(),
       }),
     };
@@ -1430,7 +1484,9 @@ export class UserServiceService extends BaseService {
 
     // №8: суудлыг АТОМАР захиална (шалгалт + нэмэлт нэг UPDATE) — зэрэг бүртгэлээр квотоос хэтрэхгүй.
     // Үнэгүй (`price == 0`) service-ийн public QR-д квот үйлчилдэггүй (хуучин зан төлөв — зөвхөн тоолно).
-    if (!(await this.dao.reserveSeats(serviceId, 1, service.price != 0))) {
+    // Купоных price 0 ч олгосон тооноос хэтрэхгүй.
+    const enforce = service.price != 0 || service.couponId != null;
+    if (!(await this.dao.reserveSeats(serviceId, 1, enforce))) {
       throw new HttpException(
         'Тестийн эрх дууссан байна.',
         HttpStatus.PAYMENT_REQUIRED,

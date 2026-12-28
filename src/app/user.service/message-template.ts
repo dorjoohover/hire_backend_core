@@ -5,6 +5,7 @@ import axios from 'axios';
  * Идэвхтэй драфтгүй бол DEFAULT_TEMPLATES. Хувьсагч: {lastname} {firstname} {org} {test} {deadline} {link}.
  * И-мэйлийн body нь HTML (header/footer-оос бусад бүх агуулга), SMS нь энгийн текст.
  * И-мэйлд нэмэлт: {button} {testInfo} {description} {usage} {measure} {advice}, {email} {password},
+ * Купонд (couponEmail): {name} {tests} {deadline} {link} {button}.
  * {account}…{/account} = зөвхөн шинэ хэрэглэгчид харагдах ногоон хэсэг (EmailService.sendInvitationTemplate).
  */
 export type MessageTemplates = {
@@ -12,6 +13,7 @@ export type MessageTemplates = {
   inviteSms?: string;
   remindEmail?: string;
   remindSms?: string;
+  couponEmail?: string;
 };
 
 export const TEMPLATE_KEYS: (keyof MessageTemplates)[] = [
@@ -19,6 +21,7 @@ export const TEMPLATE_KEYS: (keyof MessageTemplates)[] = [
   'inviteSms',
   'remindEmail',
   'remindSms',
+  'couponEmail',
 ];
 
 /** Шинэ хэрэглэгчийн ногоон хэсгийн анхны текст ({account}…{/account} дотор). */
@@ -27,11 +30,11 @@ export const ACCOUNT_SECTION =
   '<p>Таны и-мэйл хаяг манай сайтад автоматаар бүртгэгдэж байгаа бөгөөд тестээ өгч дууссаны дараа <strong>Миний бүртгэл</strong> цэс рүү орж нууц үгээ солино уу.</p>' +
   '<p>Нэвтрэх и-мэйл хаяг: <strong>{email}</strong><br>Нууц үг: <strong>{password}</strong></p>';
 
-const EMAIL_FOOTER =
-  '<p>{button}</p>' +
-  '<p>{testInfo}</p>' +
+const EMAIL_CONTACT =
   '<p>Тест, үнэлгээтэй холбоотой асууж тодруулах зүйл гарвал ажлын өдрүүдэд 09-18 цагийн хооронд <a href="mailto:info@hire.mn">info@hire.mn</a> мэйл хаягаар эсвэл <a href="tel:+97699099371">976-9909 9371</a> утсаар холбогдоно уу.</p>' +
   '<p>Хүндэтгэсэн,<br>Hire.mn</p>';
+
+const EMAIL_FOOTER = '<p>{button}</p>' + '<p>{testInfo}</p>' + EMAIL_CONTACT;
 
 export const DEFAULT_TEMPLATES: Required<MessageTemplates> = {
   inviteEmail:
@@ -50,14 +53,36 @@ export const DEFAULT_TEMPLATES: Required<MessageTemplates> = {
     '<p>Тест, үнэлгээний линк {deadline} хүртэл хүчинтэй тул амжиж бөглөнө үү.</p>' +
     EMAIL_FOOTER,
   remindSms: 'Sanuulga: {test} testee {deadline}-s omno buglunu uu. {link}',
+  couponEmail:
+    '<p>Өдрийн мэнд,</p>' +
+    '<p>Эрхэм <strong>{name}</strong> танд Hire.mn-ээс дараах тестүүдийг төлбөргүй ашиглах купон олголоо.</p>' +
+    '<p>{tests}</p>' +
+    '<p>Ашиглах хугацаа: <strong>{deadline}</strong></p>' +
+    '<p>Доорх товч дээр дарж, энэ мэйл хаягаараа бүртгэлтэй эрхээр нэвтрээд купоноо ашиглана уу.</p>' +
+    '<p>{button}</p>' +
+    EMAIL_CONTACT,
 };
 
+const webUrl = () => (process.env.WEB || 'https://hire.mn').replace(/\/$/, '');
+
 export const examLink = (code: string) =>
-  `${(process.env.WEB || 'https://hire.mn').replace(/\/$/, '')}/exam/${code}`;
+  `${webUrl()}/exam/${code}`;
+
+export const couponLink = () => `${webUrl()}/me?tab=coupons`;
+
+/** Контейнер UTC байж болно → Улаанбаатарын цагаар ("2026.10.30 18:00"). */
+export const ubDateTime = (d: Date | string) =>
+  new Date(d)
+    .toLocaleString('sv-SE', { timeZone: 'Asia/Ulaanbaatar' })
+    .slice(0, 16)
+    .replace(/-/g, '.');
+
+export const COUPON_BUTTON = '🎁  Купон ашиглах';
 
 export const DEFAULT_SUBJECTS = {
   invite: 'Танд тестийн урилга ирлээ',
   remind: 'Сануулга: тестээ бөглөнө үү',
+  coupon: 'Танд тестийн купон ирлээ',
 };
 
 /** {нэр} — кирилл нэртэй хувьсагч ч болно (масс SMS-ийн Excel багана). */

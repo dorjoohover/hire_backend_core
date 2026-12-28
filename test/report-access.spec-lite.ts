@@ -36,6 +36,7 @@ function makeService(opts: {
   viewedAt: Date | null;
   purchased?: boolean;
   servicePrice?: number;
+  couponId?: number;
   serviceStatus?: number;
   ownerRole?: number;
   exampleReport?: string;
@@ -53,6 +54,7 @@ function makeService(opts: {
     },
     service: {
       price: opts.servicePrice ?? 0,
+      couponId: opts.couponId ?? null,
       status: opts.serviceStatus ?? 0,
       user: { id: 9, role: opts.ownerRole ?? 20 },
     },
@@ -274,6 +276,13 @@ const check = (name: string, actual: any, expected: any) => {
     servicePrice: 20000, serviceStatus: PaymentStatus.SUCCESS,
   }).resolve('12345');
   check('D3 тестээ өөрөө төлж авсан', [s.paywall, s.reason], [false, 'test-purchased']);
+  for (const [ownerRole, expected] of [[20, false], [30, true]] as const) {
+    s = await makeService({
+      freeViews: 1, pdfPaid: true, price: 5000, viewCount: 5, viewedAt: minutesAgo(999),
+      servicePrice: 0, couponId: 1, ownerRole, serviceStatus: PaymentStatus.SUCCESS,
+    }).resolve('12345');
+    check(`D3b купоноор авсан (эзэмшигч role ${ownerRole}) — худалдаж авсантай ижил`, s.paywall, expected);
+  }
 
   s = await makeService({
     freeViews: 1, pdfPaid: true, price: 0, viewCount: 5, viewedAt: minutesAgo(999),
