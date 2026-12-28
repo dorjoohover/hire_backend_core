@@ -97,7 +97,7 @@ export class UserController {
   @Roles(Role.admin, Role.tester, Role.super_admin)
   @ApiBearerAuth('access-token')
   @Get()
-  @PQ(['role', 'email', 'orgName', 'firstname', 'orgRegister'])
+  @PQ(['role', 'email', 'orgName', 'firstname', 'orgRegister', 'q'])
   findAll(@Pagination() pg: PaginationDto) {
     return this.userService.getAll(pg);
   }

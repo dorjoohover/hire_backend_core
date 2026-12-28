@@ -4,6 +4,7 @@ import { CouponService } from '../../src/app/coupon/coupon.service';
 import { UserServiceDao } from '../../src/app/user.service/user.service.dao';
 import { UserServiceService } from '../../src/app/user.service/user.service.service';
 import { MessageDraftDao } from '../../src/app/user.service/message-draft.dao';
+import { UserDao } from '../../src/app/user/user.dao';
 import { check, finish, makeDs } from './harness';
 
 const st = async (fn: () => Promise<any>) => {
@@ -79,6 +80,14 @@ const st = async (fn: () => Promise<any>) => {
   check('M2 идэвхтэй загвар; сонгосон нь түүнийг давна', sent.slice(1).map((x) => [x.subject, x.button]), [['B Org', 'Авах'], ['A Org', 'Авах']]);
   const fake = await svc.create({ owner: 21, items: [{ assessment: 112, count: 1 }] }, 1);
   check('M3 цуцалсан 400; байхгүй 404; зохиомол хаяг 400; өөр төрлийн загвар 400', [await st(() => mus.sendCouponMail(off.id)), await st(() => mus.sendCouponMail(999)), await st(() => mus.sendCouponMail(fake.id)), await st(() => mus.sendCouponMail(live.id, { emailDraft: 999 })), sent.length], [400, 404, 400, 400, 3]);
+
+  // эзэмшигч хайх (admin «Купон олгох»)
+  await ds.query(`INSERT INTO users (id, email, role, wallet, "organizationName", lastname, firstname, phone) SELECT 1000+g, 'find'||g||'@x.mn', 30, 0, 'Хайлт ХХК '||g, 'Бат', 'Дорж', '8800'||g FROM generate_series(1,60) g`);
+  const users = new UserDao(ds);
+  const find = async (q: string, page = 1) => (await users.getAll({ role: 30, limit: 50, page, q } as any)).data.map((u: any) => u.id);
+  const [p1, p2] = [await find('хайлт'), await find('хайлт', 2)];
+  check('S1 хуудаслалт: 60 мөр, давхардалгүй', [p1.length, p2.length, new Set([...p1, ...p2]).size], [50, 10, 60]);
+  check('S2 и-мэйлийн хэсэг, утас, овог нэрээр', [await find('find7@'), await find('880033'), (await find('бат дорж')).length, await find('байхгүй')], [[1007], [1033], 50, []]);
 
   // public QR: price 0 ч купоны тооноос хэтрэхгүй
   const usDao = new UserServiceDao(ds);
