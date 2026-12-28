@@ -78,6 +78,12 @@ const status = async (fn: () => any) => {
     (await examDao.findByCode('C-NEW'))?.code,
   ], [{ restored: true, seatTaken: true }, 1, 409, { restored: true, seatTaken: false }, 1, 404, 409, 'C-NEW']);
 
+  const list = await examDao.findAllNew(1, 50, {} as any, 'createdAt', 'DESC');
+  const byCode = new Map(list.items.map((r: any) => [r.code, r]));
+  check('S9 admin жагсаалт устгасныг deletedAt-тай буцаана (сэргээх товч)', [
+    !!byCode.get('C-NEW2')?.deletedAt, byCode.get('C-NEW')?.deletedAt ?? null,
+  ], [true, null]);
+
   await finish(ds)();
 })().catch((e) => {
   console.error(e);

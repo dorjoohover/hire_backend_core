@@ -278,6 +278,8 @@ export class ExamDao {
 
     const query = this.db
       .createQueryBuilder('e')
+      // Admin «Үр дүн» (reports.view): устгасан мөр «устгасан · сэргээх» товчтой гарна (12-25: DeleteDateColumn нууж байсан).
+      .withDeleted()
       .select([
         'e.*',
         `a.id AS "assessmentId"`,
