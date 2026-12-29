@@ -120,10 +120,11 @@ export class AssessmentEntity {
   /** v1.5.0 №7: нийлүүлэгчийн тест — draft | review | approved | rejected; NULL = admin-ий / хуучин тест. */
   @Column({ type: 'varchar', length: 10, nullable: true })
   reviewStatus?: string | null;
-  @Column({ type: 'text', nullable: true })
+  // select: false — тест нээлттэй API-аар (GET assessment/:id, /all, /home/page) гардаг; унших нь зөвхөн raw SQL-ээр.
+  @Column({ type: 'text', nullable: true, select: false })
   reviewNote?: string | null;
   /** Нийлүүлэгчид ногдох орлогын хувь (0–100). */
-  @Column({ type: 'smallint', nullable: true })
+  @Column({ type: 'smallint', nullable: true, select: false })
   supplierShare?: number | null;
   /** Нийлүүлэгчийн орчны эх тестийн id (prod-д оруулсан үед) — «Prod-д шинэчлэх»-ийн холбоос. */
   @Column({ type: 'int', nullable: true })

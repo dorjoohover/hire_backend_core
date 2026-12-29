@@ -4,6 +4,7 @@
  *
  *   npx ts-node --transpile-only -P tsconfig.json -r tsconfig-paths/register test/assessment-findone.spec-lite.ts
  */
+import { AssessmentController } from '../src/app/assessment/assessment.controller';
 import { AssessmentService } from '../src/app/assessment/assessment.service';
 
 let failed = 0;
@@ -43,6 +44,13 @@ const base = { id: 135, name: 'Сорил', answerCategories: [], questionCatego
   await list.findAll({} as any, { id: 5, role: 20 } as any);
   await list.findAll({} as any, { id: 1, role: 40 } as any);
   check('F4 findAll: client/байгууллага showAll=false, admin true; байгууллагын ONLY тест жагсаалтын эхэнд', [seen, asOrg.data.map((d: any) => d.data.id)], [[false, false, true], [109, 1]]);
+
+  // GET /assessment/new нь @Public — хянагчийн тайлбарыг зөвхөн ажилтан, нийлүүлэгчид өгнө.
+  const ctrl = new AssessmentController({ findNew: async () => ({ data: [{ id: 1, reviewStatus: 'rejected', reviewNote: 'нууц' }] }) } as any);
+  const note = async (user: any) => (await ctrl.findNew('1', '10', undefined, undefined, undefined, undefined, undefined, 'createdAt', 'DESC', { user })).data[0].reviewNote;
+  check('F5 findNew: нэвтрээгүй / хэрэглэгч / байгууллага → тайлбаргүй; admin, tester, нийлүүлэгч → харна',
+    [await note(null), await note({ role: 20 }), await note({ role: 30 }), await note({ role: 40 }), await note({ role: 50 }), await note({ role: 60, id: 7 })],
+    [null, null, null, 'нууц', 'нууц', 'нууц']);
   console.log(failed ? `\n❌ ${failed} унасан` : '\n✅ БҮГД АМЖИЛТТАЙ');
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

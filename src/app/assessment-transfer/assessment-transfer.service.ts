@@ -168,6 +168,16 @@ export class AssessmentTransferService {
     });
     if (!src)
       throw new NotFoundException(`Тест (id=${assessmentId}) олдсонгүй.`);
+    // select: false баганууд (нээлттэй API-аас нуусан) — орчин хооронд хамт зөөгдөнө.
+    Object.assign(
+      src,
+      (
+        await this.ds.query(
+          `SELECT "reviewNote", "supplierShare" FROM assessment WHERE id = $1`,
+          [assessmentId],
+        )
+      )[0],
+    );
 
     const [category, level] = await Promise.all([
       src.category

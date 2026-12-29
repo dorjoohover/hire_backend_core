@@ -216,6 +216,17 @@ class C {
     (await svc.closeSupplierMonth(7, '2025-03', 1)).amount,
   ], [{ month: '2025-03' }, null, { revenue: 50000, amount: 25000 }, 404, 25000]);
 
+  // Нээлттэй endpoint-ууд entity-г шууд буцаадаг тул эдгээр багана ORM уншилтад гарах ёсгүй.
+  await ds.query(`UPDATE assessment SET "reviewNote" = 'нууц', status = 10 WHERE id = 4`);
+  const dao = new AssessmentDao(ds, { countQuestionCategory: async () => 0 } as any);
+  const one: any = await dao.findOne(4);
+  const listed: any = (await dao.find(1, 10)).items.find((a: any) => a.id === 4);
+  await dao.updatePoint(4);
+  check('P12 supplierShare / reviewNote нээлттэй уншилтад гарахгүй; хадгалахад устахгүй', [
+    one.name, one.supplierShare, one.reviewNote, listed && ['supplierShare', 'reviewNote'].some((k) => k in listed),
+    (await ds.query(`SELECT "supplierShare", "reviewNote" FROM assessment WHERE id = 4`))[0],
+  ], ['Sold', undefined, undefined, false, { supplierShare: 50, reviewNote: 'нууц' }]);
+
   await finish(ds)();
 })().catch((e) => {
   console.error(e);

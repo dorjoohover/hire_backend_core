@@ -18,7 +18,7 @@ import { UpdateAssessmentDto } from './dto/update-assessment.dto';
 import { CreateAssessmentLevelDto } from './dto/create.assessment.level.dto';
 import { Public } from 'src/auth/guards/jwt/jwt-auth-guard';
 import { ADMINS, Roles } from 'src/auth/guards/role/role.decorator';
-import { Role } from 'src/auth/guards/role/role.enum';
+import { Admins, Role } from 'src/auth/guards/role/role.enum';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -81,7 +81,7 @@ export class AssessmentController {
     enum: ['ASC', 'DESC'],
     example: 'DESC',
   })
-  findNew(
+  async findNew(
     @Query('page') page = '1',
     @Query('limit') limit = '10',
     @Query('name') name?: string,
@@ -95,7 +95,7 @@ export class AssessmentController {
   ) {
     // №7: нийлүүлэгчид зөвхөн өөрийн тестүүд (admin апп-ын жагсаалт).
     if (+req?.user?.role === Role.supplier) createdUser = String(req.user.id);
-    return this.assessmentService.findNew(
+    const res = await this.assessmentService.findNew(
       +page,
       +limit,
       {
@@ -108,6 +108,11 @@ export class AssessmentController {
       sortBy as any,
       sortDir.toUpperCase() as 'ASC' | 'DESC',
     );
+    // Хянагчийн тайлбарыг зөвхөн ажилтан, эзэн нийлүүлэгч харна (route нь @Public).
+    if (![...Admins, Role.supplier].includes(+req?.user?.role)) {
+      res.data = res.data.map((a) => ({ ...a, reviewNote: null }));
+    }
+    return res;
   }
 
   @Public()
